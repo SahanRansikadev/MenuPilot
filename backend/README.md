@@ -1,6 +1,6 @@
 # MenuPilot Backend
 
-Standalone Node.js/Express API for MenuPilot authentication, guest bookings, administration, menus, kitchen tasks, and admin/kitchen team chat. MongoDB Atlas stores users and their roles, hashed session tokens, the shared food catalog, menus, bookings, kitchen tasks, and chat messages.
+Standalone Node.js/Express API for MenuPilot authentication, guest bookings, administration, menus, kitchen tasks, and admin/kitchen team chat. MongoDB Atlas stores users and their roles, hashed session tokens, shared food and drink catalogs, menus, bookings, kitchen tasks, and chat messages.
 
 ## Setup
 
@@ -52,24 +52,26 @@ For local smoke testing, run `npm test`, then `npm run dev` and request `http://
 - `PATCH /api/admin/users/:id/role` — admin-only role management
 - `GET /api/admin/bookings` and `PATCH /api/admin/bookings/:id/status` — admin booking management
 - `GET /api/admin/hotels`, `POST /api/admin/hotels`, `PUT /api/admin/hotels/:id`, `DELETE /api/admin/hotels/:id` — admin hotel management
-- `GET /api/admin/menus`, `POST /api/admin/menus`, `PUT /api/admin/menus/:id`, `DELETE /api/admin/menus/:id` — admin menu management using hotel, meal type, separate food and dessert name lists, and description
-- `GET /api/menus` — guest menu view grouped by hotel and ordered by meal type, with foods and desserts returned separately
+- `GET /api/admin/menus`, `POST /api/admin/menus`, `PUT /api/admin/menus/:id`, `DELETE /api/admin/menus/:id` — admin menu management using hotel, meal type, separate food, drink, and dessert name lists, and description
+- `GET /api/menus` — guest menu view grouped by hotel and ordered by meal type, with foods, drinks, and desserts returned separately
 - `GET /api/feedback` — admin and kitchen-team read-only view of guest profile feedback
 - `PATCH /api/feedback/:userId/reply` and `PATCH /api/feedback/:userId/like` — admin-only feedback response and like controls
-- `GET`/`POST /api/admin/foods` and `/api/admin/ingredients`, plus `PUT`/`DELETE /api/admin/foods/:id` and `/api/admin/ingredients/:id` — admin catalog management; items referenced by existing bookings cannot be deleted
-- `GET /api/admin/kitchen/tasks` — admin view of kitchen tasks
-- `POST /api/admin/kitchen/meal-tasks` — assign one booking meal, its recipe, and quantified supply list to a kitchen team member; guest-provided ingredients are rejected and missing catalog ingredients are added
+- `GET`/`POST /api/admin/foods`, `/api/admin/drinks`, and `/api/admin/ingredients`, plus `PUT`/`DELETE /api/admin/foods/:id`, `/api/admin/drinks/:id`, and `/api/admin/ingredients/:id` — admin catalog management; items referenced by existing bookings cannot be deleted
+- `GET /api/admin/kitchen/tasks`, `PUT /api/admin/kitchen/tasks/:id`, and `DELETE /api/admin/kitchen/tasks/:id` — admin kitchen-task history and management
+- `POST /api/admin/kitchen/meal-tasks` — assign one booking meal, its recipe, and supply list to a kitchen team member; planned quantities and units are optional, guest-provided ingredients are rejected, and missing catalog ingredients are added
 - `GET /api/admin/kitchen/costing` and `PATCH /api/admin/kitchen/tasks/:id/costing` — review and confirm the kitchen team's actual cost
 - `POST /api/admin/kitchen/tasks` — legacy menu-recipe task assignment
-- `GET /api/kitchen/tasks` — kitchen-team member's assigned tasks
+- `GET /api/kitchen/tasks` and `DELETE /api/kitchen/tasks/:id` — view or delete an eligible task assigned to the kitchen-team member
 - `PATCH /api/kitchen/tasks/:id/status` — kitchen team advances an assigned task through accepted, preparing, and ready
-- `PATCH /api/kitchen/tasks/:id/supply` — kitchen team submits received/missing supply checks and actual supplier total
+- `PATCH /api/kitchen/tasks/:id/supply` — kitchen team submits received/missing supply checks, optional actual quantity and price per received ingredient, kitchen notes, and the required actual total
 - `GET /api/chat/messages` and `POST /api/chat/messages` — shared persisted chat for admin and kitchen-team accounts
 - `GET /api/hotels` — guest-accessible hotel branch list for booking
 - `GET /api/foods?search=...` — searches the authenticated shared food catalog
 - `POST /api/foods` — adds a food to the catalog or returns its existing match
+- `GET /api/drinks?search=...` — searches the authenticated shared drink catalog
+- `POST /api/drinks` — adds a drink to the catalog or returns its existing match
 - `GET /api/bookings` and `GET /api/bookings/:id` — lists or views the authenticated guest's bookings
-- `POST /api/bookings` and `PUT /api/bookings/:id` — save or update a booking with a hotel branch, meals, food, and dessert selections
+- `POST /api/bookings` and `PUT /api/bookings/:id` — save or update a booking with a hotel branch, meals, food, drink, and dessert selections
 - `DELETE /api/bookings/:id` — deletes the authenticated guest's booking and cancels its open kitchen tasks
 - `GET /` — liveness check returning `{ "status": "ok", "message": "MenuPilot Backend is running!" }`
 - `GET /api/health` — liveness check returning `{ "success": true, "message": "MenuPilot Backend is running", "status": "OK" }`

@@ -104,18 +104,32 @@ function parseBookingPayload(payload) {
       return { error: "Choose at least one food for every meal." };
     }
     const dessertIds = meal.dessertIds === undefined ? [] : meal.dessertIds;
-    if (!Array.isArray(dessertIds) || dessertIds.length > 20 || meal.foodIds.length + dessertIds.length > 20) {
-      return { error: "Choose no more than 20 foods and desserts for one meal." };
+    const drinkIds = meal.drinkIds === undefined ? [] : meal.drinkIds;
+    if (
+      !Array.isArray(dessertIds) ||
+      !Array.isArray(drinkIds) ||
+      dessertIds.length > 20 ||
+      drinkIds.length > 20 ||
+      meal.foodIds.length + dessertIds.length + drinkIds.length > 20
+    ) {
+      return { error: "Choose no more than 20 foods, drinks, and desserts for one meal." };
     }
 
     const foodIds = meal.foodIds.map((foodId) => String(foodId));
     const parsedDessertIds = dessertIds.map((foodId) => String(foodId));
+    const parsedDrinkIds = drinkIds.map((drinkId) => String(drinkId));
     const allFoodIds = [...foodIds, ...parsedDessertIds];
     if (
       allFoodIds.some((foodId) => !objectIdPattern.test(foodId)) ||
       new Set(allFoodIds).size !== allFoodIds.length
     ) {
       return { error: "Meal food selections are invalid." };
+    }
+    if (
+      parsedDrinkIds.some((drinkId) => !objectIdPattern.test(drinkId)) ||
+      new Set(parsedDrinkIds).size !== parsedDrinkIds.length
+    ) {
+      return { error: "Meal drink selections are invalid." };
     }
 
     seenTypes.add(meal.type);
@@ -127,6 +141,7 @@ function parseBookingPayload(payload) {
       ingredientIds: parsedIngredientIds,
       foodIds,
       dessertIds: parsedDessertIds,
+      drinkIds: parsedDrinkIds,
     });
   }
 

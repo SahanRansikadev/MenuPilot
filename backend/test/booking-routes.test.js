@@ -4,6 +4,7 @@ const test = require("node:test");
 const mongoose = require("mongoose");
 const app = require("../src/application");
 const Booking = require("../src/models/Booking");
+const Drink = require("../src/models/Drink");
 const Food = require("../src/models/Food");
 const Hotel = require("../src/models/Hotel");
 const Ingredient = require("../src/models/Ingredient");
@@ -14,6 +15,7 @@ const User = require("../src/models/User");
 test("authenticated guests can save a booking and retrieve only their own bookings", async (t) => {
   const originalSessionFindOne = Session.findOne;
   const originalUserFindById = User.findById;
+  const originalDrinkFind = Drink.find;
   const originalFoodFind = Food.find;
   const originalIngredientFind = Ingredient.find;
   const originalHotelFindById = Hotel.findById;
@@ -27,6 +29,7 @@ test("authenticated guests can save a booking and retrieve only their own bookin
   const ingredientId = new mongoose.Types.ObjectId("64b000000000000000000003");
   const hotelId = new mongoose.Types.ObjectId("64b000000000000000000004");
   const dessertId = new mongoose.Types.ObjectId("64b000000000000000000005");
+  const drinkId = new mongoose.Types.ObjectId("64b000000000000000000006");
   let savedBooking;
   let queriedUserId;
   let taskCancellation;
@@ -54,6 +57,12 @@ test("authenticated guests can save a booking and retrieve only their own bookin
       }),
     };
   };
+  Drink.find = (query) => ({
+    select() { return this; },
+    lean: async () => query._id.$in.map((id) => (
+      id === drinkId.toString() ? { _id: drinkId, name: "Ceylon tea" } : null
+    )).filter(Boolean),
+  });
   Ingredient.find = (query) => {
     assert.deepEqual(query._id.$in, [ingredientId.toString()]);
     return {
@@ -98,6 +107,7 @@ test("authenticated guests can save a booking and retrieve only their own bookin
   t.after(() => {
     Session.findOne = originalSessionFindOne;
     User.findById = originalUserFindById;
+    Drink.find = originalDrinkFind;
     Food.find = originalFoodFind;
     Ingredient.find = originalIngredientFind;
     Hotel.findById = originalHotelFindById;
@@ -140,6 +150,7 @@ test("authenticated guests can save a booking and retrieve only their own bookin
         hasIngredients: true,
         ingredientIds: [ingredientId.toString()],
         foodIds: [foodId.toString()],
+        drinkIds: [drinkId.toString()],
         dessertIds: [dessertId.toString()],
       }, {
         type: "Lunch",
@@ -159,6 +170,7 @@ test("authenticated guests can save a booking and retrieve only their own bookin
   assert.equal(created.booking.date, "2026-12-05");
   assert.deepEqual(created.booking.hotel, { id: hotelId.toString(), name: "Villa Serene", location: "Galle" });
   assert.equal(created.booking.meals[0].foods[0].name, "String hoppers");
+  assert.deepEqual(created.booking.meals[0].drinks, [{ id: drinkId.toString(), name: "Ceylon tea" }]);
   assert.deepEqual(created.booking.meals[0].desserts, [{ id: dessertId.toString(), name: "Watalappan" }]);
   assert.equal(created.booking.meals[0].hasIngredients, true);
   assert.deepEqual(created.booking.meals[0].ingredients, [{ id: ingredientId.toString(), name: "Coconut milk" }]);

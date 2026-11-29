@@ -1,5 +1,13 @@
 const mongoose = require("mongoose");
 
+const drinkSchema = new mongoose.Schema(
+  {
+    drinkId: { type: mongoose.Schema.Types.ObjectId, ref: "Drink", required: true },
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+  },
+  { _id: false },
+);
+
 const ingredientSchema = new mongoose.Schema(
   {
     ingredientId: { type: mongoose.Schema.Types.ObjectId, ref: "Ingredient", required: true },
@@ -31,6 +39,7 @@ const mealSchema = new mongoose.Schema(
         name: { type: String, required: true, trim: true, maxlength: 100 },
       },
     ],
+    drinks: { type: [drinkSchema], default: [] },
   },
   { _id: false },
 );

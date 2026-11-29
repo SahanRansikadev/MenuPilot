@@ -64,6 +64,7 @@ type AdminBooking = {
     name?: string;
     time: string;
     foods: Array<{ name: string }>;
+    drinks: Array<{ name: string }>;
     desserts: Array<{ name: string }>;
     ingredients: Array<{ name: string }>;
     hasIngredients: boolean;
@@ -89,6 +90,7 @@ type MenuEntry = {
   id: string;
   hotelName: string;
   foods: string[];
+  drinks: string[];
   desserts: string[];
   mealType: MenuMealType;
   description: string;
@@ -113,8 +115,9 @@ type KitchenTask = {
   mealType: string;
   description: string;
   ingredients: string[];
-  supplies: Array<{ id: string; ingredientId: string; name: string; quantity: number; unit: string; received: boolean }>;
+  supplies: Array<{ id: string; ingredientId: string; name: string; quantity: number | null; unit: string; received: boolean; actualQuantity: number | null; actualPrice: number | null }>;
   foods: Array<{ name: string }>;
+  drinks: Array<{ name: string }>;
   desserts: Array<{ name: string }>;
   guestIngredients: Array<{ name: string }>;
   isVegetarian: boolean;
@@ -125,18 +128,28 @@ type KitchenTask = {
   actualTotalPrice: number | null;
   instructions: string;
   notes: string;
+  kitchenNotes: string;
   status: string;
+};
+
+type KitchenTaskDraft = {
+  assignedTo: string;
+  recipeName: string;
+  instructions: string;
+  notes: string;
+  supplies: Array<{ id: string; name: string; quantity: string; unit: string }>;
 };
 
 type MenuForm = {
   hotelName: string;
   mealType: MenuMealType;
   foods: string[];
+  drinks: string[];
   desserts: string[];
   description: string;
 };
 
-type MenuCategory = "foods" | "desserts";
+type MenuCategory = "foods" | "drinks" | "desserts";
 
 const mealTypes: MenuMealType[] = ["Breakfast", "Lunch", "Tea time", "Dinner", "Barbecue", "Other"];
 const bookingStatuses: BookingStatus[] = ["pending", "confirmed", "preparing", "completed", "cancelled"];
@@ -147,7 +160,7 @@ const tabs: Array<{ id: AdminTab; label: string; Icon: typeof LayoutDashboard }>
   { id: "bookings", label: "Booking management", Icon: CalendarDays },
   { id: "menus", label: "Menu management", Icon: Utensils },
   { id: "feedback", label: "Guest feedback", Icon: MessageSquare },
-  { id: "catalog", label: "Foods & ingredients", Icon: Apple },
+  { id: "catalog", label: "Foods, drinks & ingredients", Icon: Apple },
   { id: "hotels", label: "Hotel management", Icon: Building2 },
   { id: "kitchen", label: "Kitchen team", Icon: ChefHat },
   { id: "costing", label: "Costing management", Icon: Save },
@@ -157,6 +170,7 @@ const blankMenuForm: MenuForm = {
   hotelName: "",
   mealType: "Breakfast",
   foods: [],
+  drinks: [],
   desserts: [],
   description: "",
 };
@@ -196,6 +210,7 @@ export default function AdminDashboardPage() {
   const [feedback, setFeedback] = useState<GuestFeedback[]>([]);
   const [feedbackDrafts, setFeedbackDrafts] = useState<Record<string, string>>({});
   const [foods, setFoods] = useState<CatalogEntry[]>([]);
+  const [drinks, setDrinks] = useState<CatalogEntry[]>([]);
   const [ingredients, setIngredients] = useState<CatalogEntry[]>([]);
   const [hotels, setHotels] = useState<HotelEntry[]>([]);
   const [tasks, setTasks] = useState<KitchenTask[]>([]);
@@ -207,10 +222,13 @@ export default function AdminDashboardPage() {
   const [editingMenuId, setEditingMenuId] = useState("");
   const [menuForm, setMenuForm] = useState<MenuForm>(blankMenuForm);
   const [menuFoodInput, setMenuFoodInput] = useState("");
+  const [menuDrinkInput, setMenuDrinkInput] = useState("");
   const [menuDessertInput, setMenuDessertInput] = useState("");
   const [foodName, setFoodName] = useState("");
+  const [drinkName, setDrinkName] = useState("");
   const [ingredientName, setIngredientName] = useState("");
   const [editingFoodId, setEditingFoodId] = useState("");
+  const [editingDrinkId, setEditingDrinkId] = useState("");
   const [editingIngredientId, setEditingIngredientId] = useState("");
   const [editingHotelId, setEditingHotelId] = useState("");
   const [hotelForm, setHotelForm] = useState(blankHotelForm);
@@ -225,19 +243,22 @@ export default function AdminDashboardPage() {
   });
   const [ingredientSearch, setIngredientSearch] = useState("");
   const [plannedSupplies, setPlannedSupplies] = useState<Array<{ id: string; name: string; quantity: string; unit: string }>>([]);
+  const [editingKitchenTaskId, setEditingKitchenTaskId] = useState("");
+  const [kitchenTaskDraft, setKitchenTaskDraft] = useState<KitchenTaskDraft | null>(null);
   const router = useRouter();
 
   async function loadData(showLoading = true) {
     if (showLoading) setLoading(true);
     setPageError("");
     try {
-      const [account, userResult, bookingResult, menuResult, feedbackResult, foodResult, ingredientResult, hotelResult, taskResult] = await Promise.all([
+      const [account, userResult, bookingResult, menuResult, feedbackResult, foodResult, drinkResult, ingredientResult, hotelResult, taskResult] = await Promise.all([
         request<{ user: { id: string; name: string } }>("/auth/me"),
         request<{ users: AdminUser[] }>("/admin/users"),
         request<{ bookings: AdminBooking[] }>("/admin/bookings"),
         request<{ menus: MenuEntry[] }>("/admin/menus"),
         request<{ feedback: GuestFeedback[] }>("/feedback"),
         request<{ foods: CatalogEntry[] }>("/admin/foods"),
+        request<{ drinks: CatalogEntry[] }>("/admin/drinks"),
         request<{ ingredients: CatalogEntry[] }>("/admin/ingredients"),
         request<{ hotels: HotelEntry[] }>("/admin/hotels"),
         request<{ tasks: KitchenTask[] }>("/admin/kitchen/tasks"),
@@ -254,6 +275,7 @@ export default function AdminDashboardPage() {
       setFeedback(feedbackResult.feedback);
       setFeedbackDrafts(Object.fromEntries(feedbackResult.feedback.map((entry) => [entry.id, entry.reply])));
       setFoods(foodResult.foods);
+      setDrinks(drinkResult.drinks);
       setIngredients(ingredientResult.ingredients);
       setHotels(hotelResult.hotels);
       setTasks(taskResult.tasks);
@@ -332,20 +354,24 @@ export default function AdminDashboardPage() {
     }
   }
 
-  async function saveCatalogEntry(kind: "food" | "ingredient", name: string, id: string) {
+  async function saveCatalogEntry(kind: "food" | "drink" | "ingredient", name: string, id: string) {
     setBusy(true);
     setPageError("");
     setMessage("");
     try {
-      const resource = kind === "food" ? "foods" : "ingredients";
+      const resource = kind === "food" ? "foods" : kind === "drink" ? "drinks" : "ingredients";
       await request(id ? `/admin/${resource}/${id}` : `/admin/${resource}`, {
         method: id ? "PUT" : "POST",
         body: JSON.stringify({ name }),
       });
-      setMessage(`${kind === "food" ? "Food" : "Ingredient"} ${id ? "updated" : "added"}.`);
+      const label = kind === "food" ? "Food" : kind === "drink" ? "Drink" : "Ingredient";
+      setMessage(`${label} ${id ? "updated" : "added"}.`);
       if (kind === "food") {
         setFoodName("");
         setEditingFoodId("");
+      } else if (kind === "drink") {
+        setDrinkName("");
+        setEditingDrinkId("");
       } else {
         setIngredientName("");
         setEditingIngredientId("");
@@ -358,14 +384,15 @@ export default function AdminDashboardPage() {
     }
   }
 
-  async function deleteCatalogEntry(kind: "food" | "ingredient", entry: CatalogEntry) {
+  async function deleteCatalogEntry(kind: "food" | "drink" | "ingredient", entry: CatalogEntry) {
     if (!window.confirm(`Remove "${entry.name}" from the ${kind} catalog?`)) return;
     setBusy(true);
     setPageError("");
     setMessage("");
     try {
-      await request(`/admin/${kind === "food" ? "foods" : "ingredients"}/${entry.id}`, { method: "DELETE" });
-      setMessage(`${kind === "food" ? "Food" : "Ingredient"} removed.`);
+      const resource = kind === "food" ? "foods" : kind === "drink" ? "drinks" : "ingredients";
+      await request(`/admin/${resource}/${entry.id}`, { method: "DELETE" });
+      setMessage(`${kind === "food" ? "Food" : kind === "drink" ? "Drink" : "Ingredient"} removed.`);
       await loadData(false);
     } catch (error) {
       setPageError(error instanceof Error ? error.message : `Unable to remove this ${kind}.`);
@@ -434,10 +461,12 @@ export default function AdminDashboardPage() {
       hotelName: menu.hotelName,
       mealType: menu.mealType,
       foods: menu.foods || [],
+      drinks: menu.drinks || [],
       desserts: menu.desserts || [],
       description: menu.description,
     });
     setMenuFoodInput("");
+    setMenuDrinkInput("");
     setMenuDessertInput("");
     setActiveTab("menus");
   }
@@ -446,14 +475,17 @@ export default function AdminDashboardPage() {
     setEditingMenuId("");
     setMenuForm(blankMenuForm);
     setMenuFoodInput("");
+    setMenuDrinkInput("");
     setMenuDessertInput("");
   }
 
   function addMenuRecipe(category: MenuCategory, input: string, setInput: (value: string) => void) {
     const name = input.trim().replace(/\s+/g, " ");
     if (!name) return;
-    if (menuForm[category].some((recipeName) => recipeName.toLocaleLowerCase() === name.toLocaleLowerCase())) {
-      setPageError(`That ${category === "foods" ? "food" : "dessert"} name is already in this meal type.`);
+    if ([...menuForm.foods, ...menuForm.drinks, ...menuForm.desserts]
+      .some((recipeName) => recipeName.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      const label = category === "foods" ? "food" : category === "drinks" ? "drink" : "dessert";
+      setPageError(`That ${label} name is already in this meal type.`);
       return;
     }
     setPageError("");
@@ -463,8 +495,8 @@ export default function AdminDashboardPage() {
 
   async function saveMenu(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (menuForm.foods.length + menuForm.desserts.length === 0) {
-      setPageError("Add at least one food or dessert before saving.");
+    if (menuForm.foods.length + menuForm.drinks.length + menuForm.desserts.length === 0) {
+      setPageError("Add at least one food, drink, or dessert before saving.");
       return;
     }
     setBusy(true);
@@ -474,6 +506,7 @@ export default function AdminDashboardPage() {
       hotelName: menuForm.hotelName,
       mealType: menuForm.mealType,
       foods: menuForm.foods,
+      drinks: menuForm.drinks,
       desserts: menuForm.desserts,
       description: menuForm.description,
     });
@@ -564,7 +597,7 @@ export default function AdminDashboardPage() {
           supplies: plannedSupplies.map((supply) => ({
             ...(supply.id ? { ingredientId: supply.id } : {}),
             name: supply.name,
-            quantity: Number(supply.quantity),
+            quantity: supply.quantity.trim() ? Number(supply.quantity) : null,
             unit: supply.unit,
           })),
         }),
@@ -596,12 +629,77 @@ export default function AdminDashboardPage() {
     }
   }
 
+  function editKitchenTask(task: KitchenTask) {
+    setEditingKitchenTaskId(task.id);
+    setKitchenTaskDraft({
+      assignedTo: task.assignedTo.id,
+      recipeName: task.recipeName,
+      instructions: task.instructions,
+      notes: task.notes,
+      supplies: task.supplies.map((supply) => ({
+        id: supply.id,
+        name: supply.name,
+        quantity: supply.quantity === null || supply.quantity === undefined ? "" : String(supply.quantity),
+        unit: supply.unit,
+      })),
+    });
+  }
+
+  async function saveKitchenTask(task: KitchenTask, event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!kitchenTaskDraft) return;
+    setBusy(true);
+    setPageError("");
+    setMessage("");
+    try {
+      await request(`/admin/kitchen/tasks/${task.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          ...kitchenTaskDraft,
+          supplies: kitchenTaskDraft.supplies.map((supply) => ({
+            id: supply.id,
+            quantity: supply.quantity.trim() ? Number(supply.quantity) : null,
+            unit: supply.unit.trim(),
+          })),
+        }),
+      });
+      setMessage(`Kitchen task "${task.recipeName}" updated. The kitchen checklist and costing were reset.`);
+      setEditingKitchenTaskId("");
+      setKitchenTaskDraft(null);
+      await loadData(false);
+    } catch (error) {
+      setPageError(error instanceof Error ? error.message : "Unable to update this kitchen task.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteKitchenTask(task: KitchenTask) {
+    if (!window.confirm(`Delete the kitchen task "${task.recipeName}"?`)) return;
+    setBusy(true);
+    setPageError("");
+    setMessage("");
+    try {
+      await request(`/admin/kitchen/tasks/${task.id}`, { method: "DELETE" });
+      setMessage(`Kitchen task "${task.recipeName}" deleted.`);
+      if (editingKitchenTaskId === task.id) {
+        setEditingKitchenTaskId("");
+        setKitchenTaskDraft(null);
+      }
+      await loadData(false);
+    } catch (error) {
+      setPageError(error instanceof Error ? error.message : "Unable to delete this kitchen task.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function addPlannedSupply(entry: CatalogEntry | null, freeformName = "") {
     const name = entry?.name || freeformName.trim().replace(/\s+/g, " ");
     if (!name || plannedSupplies.some((supply) => supply.name.toLowerCase() === name.toLowerCase())) return;
     setPlannedSupplies((current) => [
       ...current,
-      { id: entry?.id || "", name, quantity: "1", unit: "kg" },
+      { id: entry?.id || "", name, quantity: "", unit: "" },
     ]);
     setIngredientSearch("");
   }
@@ -781,6 +879,7 @@ export default function AdminDashboardPage() {
                             <article key={`${meal.type}-${meal.time}-${index}`}>
                               <b>{meal.name || meal.type} · {meal.time}</b>
                               <span>Foods: {meal.foods.map((food) => food.name).join(", ") || "None"}</span>
+                              {meal.drinks.length > 0 && <span>Drinks: {meal.drinks.map((drink) => drink.name).join(", ")}</span>}
                               {meal.desserts.length > 0 && <span>Desserts: {meal.desserts.map((food) => food.name).join(", ")}</span>}
                               {meal.hasIngredients && <span>Guest bringing: {meal.ingredients.map((ingredient) => ingredient.name).join(", ") || "Not specified"}</span>}
                             </article>
@@ -797,13 +896,14 @@ export default function AdminDashboardPage() {
                 <section className="admin-catalog-grid">
                   {([
                     { kind: "food" as const, title: "Foods", entries: foods, value: foodName, setValue: setFoodName, editId: editingFoodId, setEditId: setEditingFoodId },
+                    { kind: "drink" as const, title: "Drinks", entries: drinks, value: drinkName, setValue: setDrinkName, editId: editingDrinkId, setEditId: setEditingDrinkId },
                     { kind: "ingredient" as const, title: "Ingredients", entries: ingredients, value: ingredientName, setValue: setIngredientName, editId: editingIngredientId, setEditId: setEditingIngredientId },
                   ]).map(({ kind, title, entries, value, setValue, editId, setEditId }) => (
                     <section className="admin-card admin-catalog-card" key={kind}>
                       <div className="admin-card-heading"><div><h2>{title}</h2><p>Add, rename or remove entries in the shared catalog.</p></div><span className="booking-total">{entries.length}</span></div>
                       <form className="admin-catalog-form" onSubmit={(event) => { event.preventDefault(); void saveCatalogEntry(kind, value, editId); }}>
                         <label htmlFor={`${kind}-catalog-name`}>{editId ? `Rename ${kind}` : `Add ${kind}`}</label>
-                        <div><input id={`${kind}-catalog-name`} required maxLength={100} value={value} onChange={(event) => setValue(event.target.value)} placeholder={kind === "food" ? "e.g. String hoppers" : "e.g. Coconut milk"} /><button type="submit" className="admin-primary-button" disabled={busy}><Save size={14} />{editId ? "Update" : "Add"}</button></div>
+                        <div><input id={`${kind}-catalog-name`} required maxLength={100} value={value} onChange={(event) => setValue(event.target.value)} placeholder={kind === "food" ? "e.g. String hoppers" : kind === "drink" ? "e.g. Ceylon tea" : "e.g. Coconut milk"} /><button type="submit" className="admin-primary-button" disabled={busy}><Save size={14} />{editId ? "Update" : "Add"}</button></div>
                         {editId && <button type="button" className="admin-inline-cancel" onClick={() => { setEditId(""); setValue(""); }}>Cancel rename</button>}
                       </form>
                       <div className="admin-catalog-list">
@@ -856,6 +956,7 @@ export default function AdminDashboardPage() {
                     <label>Meal type<select value={menuForm.mealType} onChange={(event) => setMenuForm((form) => ({ ...form, mealType: event.target.value as MenuMealType }))}>{mealTypes.map((meal) => <option key={meal}>{meal}</option>)}</select></label>
                     {([
                       { category: "foods" as const, label: "Foods", input: menuFoodInput, setInput: setMenuFoodInput, placeholder: "e.g. Coconut chicken curry" },
+                      { category: "drinks" as const, label: "Drinks", input: menuDrinkInput, setInput: setMenuDrinkInput, placeholder: "e.g. Fresh lime juice" },
                       { category: "desserts" as const, label: "Desserts", input: menuDessertInput, setInput: setMenuDessertInput, placeholder: "e.g. Watalappan" },
                     ]).map(({ category, label, input, setInput, placeholder }) => (
                       <div className="admin-recipe-editor" key={category}>
@@ -893,6 +994,7 @@ export default function AdminDashboardPage() {
                       <article className="admin-menu-card" key={menu.id}>
                         <div className="admin-menu-card-heading"><div><span className="admin-menu-meal">{menu.hotelName}</span><h3>{menu.mealType}</h3></div><div className="admin-row-actions"><button className="admin-icon-button" type="button" aria-label={`Edit ${menu.mealType} at ${menu.hotelName}`} onClick={() => editMenu(menu)}><Pencil size={15} /></button><button className="admin-icon-button danger" type="button" aria-label={`Delete ${menu.mealType} at ${menu.hotelName}`} disabled={busy} onClick={() => void deleteMenu(menu)}><Trash2 size={15} /></button></div></div>
                         {!!menu.foods.length && <><b className="admin-menu-category-label">Foods</b><ul className="admin-menu-recipe-list">{menu.foods.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul></>}
+                        {!!menu.drinks.length && <><b className="admin-menu-category-label">Drinks</b><ul className="admin-menu-recipe-list">{menu.drinks.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul></>}
                         {!!menu.desserts.length && <><b className="admin-menu-category-label">Desserts</b><ul className="admin-menu-recipe-list">{menu.desserts.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul></>}
                         {menu.description && <p>{menu.description}</p>}
                       </article>
@@ -955,7 +1057,7 @@ export default function AdminDashboardPage() {
                           {booking.meals.map((meal, index) => {
                             const existingTask = tasks.find((task) => task.booking.id === booking.id && task.mealIndex === index && task.status !== "cancelled");
                             return <div className="admin-booking-meal-item" key={`${meal.type}-${meal.time}-${index}`}>
-                              <div><b>{meal.name || meal.type} · {meal.time}</b><small>Foods: {meal.foods.map((food) => food.name).join(", ") || "None"}</small><small>Desserts: {meal.desserts.map((food) => food.name).join(", ") || "None"}</small><small>Guest brings: {meal.ingredients.map((item) => item.name).join(", ") || "None"}</small><small>{booking.isVegetarian ? "Vegetarian preference" : "No vegetarian preference"} · {booking.hasAllergies ? `${booking.allergyCount} guest(s) with allergies` : "No reported allergies"}</small></div>
+                              <div><b>{meal.name || meal.type} · {meal.time}</b><small>Foods: {meal.foods.map((food) => food.name).join(", ") || "None"}</small><small>Drinks: {meal.drinks.map((drink) => drink.name).join(", ") || "None"}</small><small>Desserts: {meal.desserts.map((food) => food.name).join(", ") || "None"}</small><small>Guest brings: {meal.ingredients.map((item) => item.name).join(", ") || "None"}</small><small>{booking.isVegetarian ? "Vegetarian preference" : "No vegetarian preference"} · {booking.hasAllergies ? `${booking.allergyCount} guest(s) with allergies` : "No reported allergies"}</small></div>
                               {existingTask
                                 ? <span className={`admin-status ${existingTask.status}`}>Kitchen: {existingTask.status}</span>
                                 : <button type="button" className="admin-secondary-button" disabled={booking.status === "cancelled"} onClick={() => {
@@ -984,6 +1086,7 @@ export default function AdminDashboardPage() {
                       return <div className="admin-ingredient-preview">
                         <b>{booking.hotel.name} · {booking.guestCount} guests</b>
                         <span>Foods: {meal.foods.map((food) => food.name).join(", ") || "None"}</span>
+                        <span>Drinks: {meal.drinks.map((drink) => drink.name).join(", ") || "None"}</span>
                         <span>Desserts: {meal.desserts.map((food) => food.name).join(", ") || "None"}</span>
                         <span>Guest bringing: {meal.ingredients.map((ingredient) => ingredient.name).join(", ") || "None"}</span>
                         <span>{booking.isVegetarian ? "Vegetarian preference" : "No vegetarian preference"} · {booking.hasAllergies ? `${booking.allergyCount} guest(s) with allergies` : "No reported allergies"}</span>
@@ -1001,12 +1104,12 @@ export default function AdminDashboardPage() {
                     </div>}
                     <div className="admin-planned-supplies">
                       <b>Kitchen supply quantities</b>
-                      {!plannedSupplies.length && <small>Add the ingredients the kitchen team must bring. Guest-provided items are checked by the server and cannot be requested twice.</small>}
+                      {!plannedSupplies.length && <small>Add ingredients the kitchen team should bring. Quantity and unit are optional; guest-provided items cannot be requested twice.</small>}
                       {plannedSupplies.map((supply, index) => (
                         <div className="admin-planned-supply-row" key={`${supply.id}-${supply.name}`}>
                           <span>{supply.name}</span>
-                          <input aria-label={`${supply.name} quantity`} type="number" min="0.001" step="any" required value={supply.quantity} onChange={(event) => setPlannedSupplies((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: event.target.value } : item))} />
-                          <input aria-label={`${supply.name} unit`} maxLength={20} required value={supply.unit} onChange={(event) => setPlannedSupplies((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, unit: event.target.value } : item))} />
+                          <input aria-label={`${supply.name} quantity (optional)`} type="number" min="0.001" step="any" placeholder="Qty" value={supply.quantity} onChange={(event) => setPlannedSupplies((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: event.target.value } : item))} />
+                          <input aria-label={`${supply.name} unit (required when quantity is set)`} maxLength={20} placeholder="Unit" required={Boolean(supply.quantity)} value={supply.unit} onChange={(event) => setPlannedSupplies((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, unit: event.target.value } : item))} />
                           <button type="button" className="admin-icon-button danger" aria-label={`Remove ${supply.name}`} onClick={() => setPlannedSupplies((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Trash2 size={14} /></button>
                         </div>
                       ))}
@@ -1019,13 +1122,48 @@ export default function AdminDashboardPage() {
                     <div className="admin-card-heading"><div><h2>Kitchen task history</h2><p>Per-meal recipes and ingredient supply plans sent to your team.</p></div></div>
                     {tasks.map((task) => (
                       <article className="admin-task-card" key={task.id}>
-                        <div className="admin-task-heading"><div><span className={`admin-status ${task.status}`}>{task.status}</span><h3>{task.recipeName}</h3><small>{task.hotelName} · {task.mealType}</small></div><ChefHat size={19} /></div>
-                        <div className="admin-task-meta"><span><b>Assigned to</b>{task.assignedTo.name}</span><span><b>Booking</b>{formatDate(task.booking.date)} · {task.booking.guestCount} guests</span></div>
-                        <p><b>Supplies:</b> {task.supplies.length ? task.supplies.map((item) => `${item.name} ${item.quantity} ${item.unit}`).join(", ") : task.ingredients.join(", ") || "None"}</p>
-                        {task.foods.length > 0 && <p><b>Foods:</b> {task.foods.map((food) => food.name).join(", ")}</p>}
-                        {task.desserts.length > 0 && <p><b>Desserts:</b> {task.desserts.map((food) => food.name).join(", ")}</p>}
-                        {task.guestIngredients.length > 0 && <p><b>Guest brings:</b> {task.guestIngredients.map((item) => item.name).join(", ")}</p>}
-                        {task.notes && <small className="admin-task-note">{task.notes}</small>}
+                        {editingKitchenTaskId === task.id && kitchenTaskDraft ? (
+                          <form className="admin-task-edit-form" onSubmit={(event) => void saveKitchenTask(task, event)}>
+                            <div className="admin-task-heading"><div><span className={`admin-status ${task.status}`}>{task.status}</span><h3>Edit kitchen task</h3><small>{task.hotelName} · {task.mealType}</small></div><ChefHat size={19} /></div>
+                            <label>Kitchen team member<select required value={kitchenTaskDraft.assignedTo} onChange={(event) => setKitchenTaskDraft((draft) => draft ? { ...draft, assignedTo: event.target.value } : draft)}><option value="">Select a kitchen team member</option>{kitchenUsers.map((user) => <option value={user.id} key={user.id}>{user.name} · {user.email}</option>)}</select></label>
+                            <label>Recipe name<input required maxLength={100} value={kitchenTaskDraft.recipeName} onChange={(event) => setKitchenTaskDraft((draft) => draft ? { ...draft, recipeName: event.target.value } : draft)} /></label>
+                            <label>Recipe instructions<textarea rows={3} maxLength={5000} value={kitchenTaskDraft.instructions} onChange={(event) => setKitchenTaskDraft((draft) => draft ? { ...draft, instructions: event.target.value } : draft)} /></label>
+                            <b>Supplies · quantity and unit optional</b>
+                            {!task.supplies.length && task.ingredients.length > 0 && <small className="admin-form-hint">Legacy recipe ingredients: {task.ingredients.join(", ")}</small>}
+                            {kitchenTaskDraft.supplies.map((supply, index) => (
+                              <div className="admin-planned-supply-row" key={supply.id}>
+                                <span>{supply.name}</span>
+                                <input aria-label={`${supply.name} quantity (optional)`} type="number" min="0.001" step="any" placeholder="Qty" value={supply.quantity} onChange={(event) => setKitchenTaskDraft((draft) => draft ? { ...draft, supplies: draft.supplies.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: event.target.value } : item) } : draft)} />
+                                <input aria-label={`${supply.name} unit (required when quantity is set)`} maxLength={20} placeholder="Unit" required={Boolean(supply.quantity)} value={supply.unit} onChange={(event) => setKitchenTaskDraft((draft) => draft ? { ...draft, supplies: draft.supplies.map((item, itemIndex) => itemIndex === index ? { ...item, unit: event.target.value } : item) } : draft)} />
+                                <button type="button" className="admin-icon-button danger" aria-label={`Remove ${supply.name}`} onClick={() => setKitchenTaskDraft((draft) => draft ? { ...draft, supplies: draft.supplies.filter((item) => item.id !== supply.id) } : draft)}><Trash2 size={14} /></button>
+                              </div>
+                            ))}
+                            {!kitchenTaskDraft.supplies.length && <small className="admin-form-hint">No kitchen supplies on this task.</small>}
+                            <label>Admin notes<textarea rows={2} maxLength={1000} value={kitchenTaskDraft.notes} onChange={(event) => setKitchenTaskDraft((draft) => draft ? { ...draft, notes: event.target.value } : draft)} /></label>
+                            <div className="admin-task-history-actions">
+                              <button type="submit" className="admin-primary-button" disabled={busy}>Save changes</button>
+                              <button type="button" className="admin-secondary-button" disabled={busy} onClick={() => { setEditingKitchenTaskId(""); setKitchenTaskDraft(null); }}>Cancel</button>
+                            </div>
+                            <small className="admin-form-hint">Saving resets the received checklist and costing so the kitchen team can review the new plan.</small>
+                          </form>
+                        ) : (
+                          <>
+                            <div className="admin-task-heading"><div><span className={`admin-status ${task.status}`}>{task.status}</span><h3>{task.recipeName}</h3><small>{task.hotelName} · {task.mealType}</small></div><ChefHat size={19} /></div>
+                            <div className="admin-task-meta"><span><b>Assigned to</b>{task.assignedTo.name}</span><span><b>Booking</b>{formatDate(task.booking.date)} · {task.booking.guestCount} guests</span></div>
+                            <p><b>Supplies:</b> {task.supplies.length ? task.supplies.map((item) => item.quantity === null ? item.name : `${item.name} ${item.quantity} ${item.unit}`).join(", ") : task.ingredients.join(", ") || "None"}</p>
+                            {task.supplies.some((item) => item.received) && <p><b>Received amounts:</b> {task.supplies.filter((item) => item.received).map((item) => `${item.name}${item.actualQuantity === null ? "" : ` · ${item.actualQuantity} ${item.unit}`}${item.actualPrice === null ? "" : ` · price ${item.actualPrice}`}`).join(", ")}</p>}
+                            {task.foods.length > 0 && <p><b>Foods:</b> {task.foods.map((food) => food.name).join(", ")}</p>}
+                            {task.drinks.length > 0 && <p><b>Drinks:</b> {task.drinks.map((drink) => drink.name).join(", ")}</p>}
+                            {task.desserts.length > 0 && <p><b>Desserts:</b> {task.desserts.map((food) => food.name).join(", ")}</p>}
+                            {task.guestIngredients.length > 0 && <p><b>Guest brings:</b> {task.guestIngredients.map((item) => item.name).join(", ")}</p>}
+                            {task.notes && <small className="admin-task-note">Admin notes: {task.notes}</small>}
+                            {task.kitchenNotes && <small className="admin-task-note">Kitchen notes: {task.kitchenNotes}</small>}
+                            <div className="admin-task-history-actions">
+                              {task.status !== "ready" && task.status !== "cancelled" && task.costingStatus !== "confirmed" && <button type="button" className="admin-secondary-button" disabled={busy} onClick={() => editKitchenTask(task)}><Pencil size={14} />Edit task</button>}
+                              <button type="button" className="admin-secondary-button danger" disabled={busy} onClick={() => void deleteKitchenTask(task)}><Trash2 size={14} />Delete task</button>
+                            </div>
+                          </>
+                        )}
                       </article>
                     ))}
                     {!tasks.length && <div className="admin-empty-state">No kitchen tasks yet. Send a recipe to start coordination.</div>}

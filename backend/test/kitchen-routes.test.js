@@ -112,13 +112,17 @@ test("kitchen team can see assigned work and advance its status", async (t) => {
     method: "PATCH",
     headers,
     body: JSON.stringify({
-      supplies: [{ id: supplyId.toString(), received: true }],
+      supplies: [{ id: supplyId.toString(), received: true, actualQuantity: 250, actualPrice: 430 }],
       actualTotalPrice: 1250,
+      kitchenNotes: "Use the fresh batch.",
     }),
   });
   assert.equal(supplyResponse.status, 200);
   assert.equal(task.supplies[0].received, true);
+  assert.equal(task.supplies[0].actualQuantity, 250);
+  assert.equal(task.supplies[0].actualPrice, 430);
   assert.equal(task.actualTotalPrice, 1250);
+  assert.equal(task.kitchenNotes, "Use the fresh batch.");
   assert.equal(task.costingStatus, "submitted");
 
   const preparingResponse = await fetch(`${baseUrl}/${taskId}/status`, {
@@ -133,4 +137,48 @@ test("kitchen team can see assigned work and advance its status", async (t) => {
     body: JSON.stringify({ status: "ready" }),
   });
   assert.equal(readyResponse.status, 200);
+});
+
+test("kitchen members can delete only their own active tasks", async (t) => {
+  const originalSessionFindOne = Session.findOne;
+  const originalUserFindById = User.findById;
+  const originalKitchenTaskFindOne = KitchenTask.findOne;
+  const memberId = new mongoose.Types.ObjectId();
+  const taskId = new mongoose.Types.ObjectId();
+  let deleted = false;
+  const task = {
+    _id: taskId,
+    assignedTo: memberId,
+    status: "accepted",
+    costingStatus: "not_submitted",
+    async deleteOne() { deleted = true; },
+  };
+
+  Session.findOne = () => ({ lean: async () => ({ userId: memberId }) });
+  User.findById = () => ({
+    select() { return this; },
+    lean: async () => ({ _id: memberId, role: "kitchenTeam" }),
+  });
+  KitchenTask.findOne = (query) => {
+    if (query.assignedTo.toString() !== memberId.toString()) return null;
+    return task;
+  };
+  t.after(() => {
+    Session.findOne = originalSessionFindOne;
+    User.findById = originalUserFindById;
+    KitchenTask.findOne = originalKitchenTaskFindOne;
+  });
+
+  const server = app.listen(0);
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const address = server.address();
+  assert.notEqual(address, null);
+  assert.equal(typeof address, "object");
+  const response = await fetch(`http://127.0.0.1:${address.port}/api/kitchen/tasks/${taskId}`, {
+    method: "DELETE",
+    headers: { Cookie: "menupilot_session=kitchen-delete-session" },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(deleted, true);
 });

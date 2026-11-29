@@ -47,6 +47,7 @@ test("parses a complete booking while retaining selected meal foods and times", 
         hasIngredients: false,
         ingredientIds: [],
         foodIds: ["64b000000000000000000001"],
+        drinkIds: [],
         dessertIds: ["64b000000000000000000005"],
       },
       {
@@ -56,6 +57,7 @@ test("parses a complete booking while retaining selected meal foods and times", 
         hasIngredients: false,
         ingredientIds: [],
         foodIds: ["64b000000000000000000002"],
+        drinkIds: [],
         dessertIds: [],
       },
     ],
@@ -77,6 +79,32 @@ test("keeps desserts separate from food selections", () => {
   assert.equal(parsed.error, undefined);
   assert.deepEqual(parsed.value.meals[0].foodIds, ["64b000000000000000000001"]);
   assert.deepEqual(parsed.value.meals[0].dessertIds, ["64b000000000000000000005"]);
+  assert.deepEqual(parsed.value.meals[0].drinkIds, []);
+});
+
+test("keeps drinks separate from foods and desserts and enforces the meal item limit", () => {
+  const drinkId = "64b000000000000000000006";
+  const parsed = parseBookingPayload({
+    ...validPayload,
+    meals: [{
+      ...validPayload.meals[0],
+      drinkIds: [drinkId],
+    }],
+  });
+  assert.equal(parsed.error, undefined);
+  assert.deepEqual(parsed.value.meals[0].drinkIds, [drinkId]);
+
+  assert.match(parseBookingPayload({
+    ...validPayload,
+    meals: [{ ...validPayload.meals[0], drinkIds: ["not-an-id"] }],
+  }).error, /drink selections are invalid/);
+  assert.match(parseBookingPayload({
+    ...validPayload,
+    meals: [{
+      ...validPayload.meals[0],
+      drinkIds: Array.from({ length: 20 }, (_, index) => (index + 10).toString(16).padStart(24, "0")),
+    }],
+  }).error, /no more than 20/);
 });
 
 test("rejects child and allergy counts greater than the number of guests", () => {

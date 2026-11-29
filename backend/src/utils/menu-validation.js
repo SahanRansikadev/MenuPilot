@@ -15,18 +15,19 @@ function parseMenuPayload(payload) {
       )
     : [];
   const normalizedIngredients = ingredients.map((ingredient) => ingredient.toLocaleLowerCase("en"));
-  const isFoodDessertList = Array.isArray(payload.foods) || Array.isArray(payload.desserts);
-  const isRecipeList = isFoodDessertList || Array.isArray(payload.recipeNames);
+  const isCategorizedRecipeList = Array.isArray(payload.foods) || Array.isArray(payload.drinks) || Array.isArray(payload.desserts);
+  const isRecipeList = isCategorizedRecipeList || Array.isArray(payload.recipeNames);
   const normalizeNames = (names) => names.map((name) =>
     typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "",
   );
-  const foods = isFoodDessertList
+  const foods = isCategorizedRecipeList
     ? normalizeNames(Array.isArray(payload.foods) ? payload.foods : [])
     : isRecipeList
       ? normalizeNames(Array.isArray(payload.recipeNames) ? payload.recipeNames : [])
       : [typeof payload.name === "string" ? payload.name.trim().replace(/\s+/g, " ") : ""];
-  const desserts = isFoodDessertList ? normalizeNames(Array.isArray(payload.desserts) ? payload.desserts : []) : [];
-  const recipeNames = [...foods, ...desserts];
+  const drinks = isCategorizedRecipeList ? normalizeNames(Array.isArray(payload.drinks) ? payload.drinks : []) : [];
+  const desserts = isCategorizedRecipeList ? normalizeNames(Array.isArray(payload.desserts) ? payload.desserts : []) : [];
+  const recipeNames = [...foods, ...drinks, ...desserts];
   const normalizedRecipeNames = recipeNames.map((name) => name.toLocaleLowerCase("en"));
 
   if (!hotelName || hotelName.length > 100) {
@@ -40,14 +41,14 @@ function parseMenuPayload(payload) {
     recipeNames.some((name) => !name || name.length > 100) ||
     new Set(normalizedRecipeNames).size !== normalizedRecipeNames.length
   ) {
-    return { error: "Add at least one unique food or dessert name, each no longer than 100 characters." };
+    return { error: "Add at least one unique food, drink, or dessert name, each no longer than 100 characters." };
   }
   if (description.length > 500) {
     return { error: "Menu description must be 500 characters or fewer." };
   }
 
   if (isRecipeList) {
-    return { value: { hotelName, mealType, foods, desserts, recipeNames, description } };
+    return { value: { hotelName, mealType, foods, drinks, desserts, recipeNames, description } };
   }
 
   if (!instructions || instructions.length > 5000) {

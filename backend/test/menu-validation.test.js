@@ -39,6 +39,7 @@ test("accepts multiple recipe names with only a menu description", () => {
     hotelName: "Villa Serene",
     mealType: "Dinner",
     foods: ["Coconut curry", "Roast chicken"],
+    drinks: [],
     desserts: [],
     recipeNames: ["Coconut curry", "Roast chicken"],
     description: "Evening favourites.",
@@ -50,6 +51,7 @@ test("accepts separate food and dessert lists and rejects duplicates", () => {
     hotelName: "Villa Serene",
     mealType: "Dinner",
     foods: ["Coconut curry", "Roast chicken"],
+    drinks: [],
     desserts: ["Watalappan"],
     description: "",
   });
@@ -62,12 +64,35 @@ test("accepts separate food and dessert lists and rejects duplicates", () => {
     foods: ["Coconut curry"],
     desserts: [" coconut   curry "],
     description: "",
-  }).error, /food or dessert name/);
+  }).error, /food, drink, or dessert name/);
   assert.match(parseMenuPayload({
     hotelName: "Villa Serene",
     mealType: "Dinner",
     foods: [],
     desserts: [],
     description: "",
-  }).error, /food or dessert name/);
+  }).error, /food, drink, or dessert name/);
+});
+
+test("accepts foods, drinks, and desserts together while rejecting duplicate names across categories", () => {
+  const parsed = parseMenuPayload({
+    hotelName: "Villa Serene",
+    mealType: "Dinner",
+    foods: ["Coconut curry"],
+    drinks: ["Fresh lime juice"],
+    desserts: ["Watalappan"],
+    description: "",
+  });
+  assert.equal(parsed.error, undefined);
+  assert.deepEqual(parsed.value.drinks, ["Fresh lime juice"]);
+  assert.deepEqual(parsed.value.recipeNames, ["Coconut curry", "Fresh lime juice", "Watalappan"]);
+
+  assert.match(parseMenuPayload({
+    hotelName: "Villa Serene",
+    mealType: "Dinner",
+    foods: ["Coconut curry"],
+    drinks: [" coconut curry "],
+    desserts: [],
+    description: "",
+  }).error, /food, drink, or dessert name/);
 });
