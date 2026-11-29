@@ -139,19 +139,28 @@ test("kitchen team can see assigned work and advance its status", async (t) => {
   assert.equal(readyResponse.status, 200);
 });
 
-test("kitchen members can delete only their own active tasks", async (t) => {
+test("kitchen members can delete submitted costing but not administrator-assigned tasks", async (t) => {
   const originalSessionFindOne = Session.findOne;
   const originalUserFindById = User.findById;
   const originalKitchenTaskFindOne = KitchenTask.findOne;
   const memberId = new mongoose.Types.ObjectId();
   const taskId = new mongoose.Types.ObjectId();
-  let deleted = false;
+  const supplyId = new mongoose.Types.ObjectId();
+  let saved = false;
   const task = {
     _id: taskId,
     assignedTo: memberId,
     status: "accepted",
-    costingStatus: "not_submitted",
-    async deleteOne() { deleted = true; },
+    costingStatus: "submitted",
+    actualTotalPrice: 1250,
+    kitchenNotes: "Use fresh produce.",
+    supplies: [{
+      _id: supplyId,
+      received: true,
+      actualQuantity: 500,
+      actualPrice: 420,
+    }],
+    async save() { saved = true; },
   };
 
   Session.findOne = () => ({ lean: async () => ({ userId: memberId }) });
@@ -175,10 +184,24 @@ test("kitchen members can delete only their own active tasks", async (t) => {
   const address = server.address();
   assert.notEqual(address, null);
   assert.equal(typeof address, "object");
-  const response = await fetch(`http://127.0.0.1:${address.port}/api/kitchen/tasks/${taskId}`, {
+  const baseUrl = `http://127.0.0.1:${address.port}/api/kitchen/tasks/${taskId}`;
+  const taskDeleteResponse = await fetch(baseUrl, {
+    method: "DELETE",
+    headers: { Cookie: "menupilot_session=kitchen-delete-session" },
+  });
+  assert.equal(taskDeleteResponse.status, 404);
+  assert.equal(saved, false);
+
+  const response = await fetch(`${baseUrl}/supply`, {
     method: "DELETE",
     headers: { Cookie: "menupilot_session=kitchen-delete-session" },
   });
   assert.equal(response.status, 200);
-  assert.equal(deleted, true);
+  assert.equal(saved, true);
+  assert.equal(task.costingStatus, "not_submitted");
+  assert.equal(task.actualTotalPrice, null);
+  assert.equal(task.kitchenNotes, "");
+  assert.equal(task.supplies[0].received, false);
+  assert.equal(task.supplies[0].actualQuantity, null);
+  assert.equal(task.supplies[0].actualPrice, null);
 });

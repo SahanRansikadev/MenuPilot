@@ -224,6 +224,10 @@ function serializeTask(task) {
   const costVariance = Number.isFinite(task.actualTotalPrice)
     ? itemizedCostTotal - task.actualTotalPrice
     : null;
+  const ingredientSpendVariance = Number.isFinite(task.manualIngredientSpend)
+    ? ingredientCostTotal - task.manualIngredientSpend
+    : null;
+  const guest = booking && booking.userId && booking.userId.name ? booking.userId : null;
   return {
     id: task._id.toString(),
     assignedTo: assignedUser
@@ -235,11 +239,18 @@ function serializeTask(task) {
           date: new Date(booking.date).toISOString().slice(0, 10),
           guestCount: booking.guestCount,
           hotelName: booking.hotelName || "",
+          guest: guest
+            ? { id: guest._id.toString(), name: guest.name, email: guest.email }
+            : {
+                id: booking.userId ? booking.userId.toString() : "",
+                name: booking.guestName || "Guest",
+                email: booking.guestEmail || "",
+              },
         }
       : { id: task.bookingId.toString(), date: "", guestCount: 0 },
     hotelName: task.hotelName,
     recipeName: task.recipeName,
-    mealType: task.mealType,
+    mealType: booking?.meals?.[task.mealIndex]?.type || task.mealType,
     description: task.description || "",
     ingredients: task.ingredients || [],
     supplies: (task.supplies || []).map((supply) => ({
@@ -265,10 +276,12 @@ function serializeTask(task) {
     costingHotelName: task.costingHotelName || task.hotelName,
     costingIngredients,
     otherExpenses,
+    manualIngredientSpend: task.manualIngredientSpend ?? null,
     ingredientCostTotal,
     otherExpenseTotal,
     itemizedCostTotal,
     costVariance,
+    ingredientSpendVariance,
     costComparison: costVariance === null ? "unavailable" : Math.abs(costVariance) < 0.01 ? "matched" : "mismatch",
     instructions: task.instructions,
     notes: task.notes || "",
@@ -610,7 +623,11 @@ router.get("/kitchen/tasks", async (_req, res) => {
   try {
     const tasks = await KitchenTask.find()
       .populate({ path: "assignedTo", select: "name email" })
-      .populate({ path: "bookingId", select: "date guestCount hotelName" })
+      .populate({
+        path: "bookingId",
+        select: "date guestCount hotelName userId guestName guestEmail meals",
+        populate: { path: "userId", select: "name email" },
+      })
       .sort({ createdAt: -1 })
       .limit(500)
       .lean();
@@ -618,6 +635,27 @@ router.get("/kitchen/tasks", async (_req, res) => {
   } catch (error) {
     console.error("Admin kitchen task lookup failed:", error);
     return res.status(500).json({ error: "Unable to load kitchen tasks right now." });
+  }
+});
+
+router.get("/kitchen/tasks/:id", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ error: "Choose a valid kitchen task." });
+  }
+  try {
+    const task = await KitchenTask.findById(req.params.id)
+      .populate({ path: "assignedTo", select: "name email" })
+      .populate({
+        path: "bookingId",
+        select: "date guestCount hotelName userId guestName guestEmail",
+        populate: { path: "userId", select: "name email" },
+      })
+      .lean();
+    if (!task) return res.status(404).json({ error: "Kitchen task not found." });
+    return res.json({ task: serializeTask(task) });
+  } catch (error) {
+    console.error("Admin kitchen task detail lookup failed:", error);
+    return res.status(500).json({ error: "Unable to load this kitchen task right now." });
   }
 });
 
@@ -745,12 +783,14 @@ router.get("/kitchen/costing", async (_req, res) => {
 });
 
 router.put("/kitchen/tasks/:id/cost-breakdown", async (req, res) => {
-  const { costingHotelName, costingIngredients, otherExpenses } = req.body || {};
+  const { costingHotelName, costingIngredients, otherExpenses, manualIngredientSpend = null } = req.body || {};
   const hotelName = typeof costingHotelName === "string" ? costingHotelName.trim().replace(/\s+/g, " ") : "";
   if (
     !mongoose.isValidObjectId(req.params.id) ||
     !hotelName ||
     hotelName.length > 100 ||
+    (manualIngredientSpend !== null &&
+      (!Number.isFinite(manualIngredientSpend) || manualIngredientSpend < 0 || manualIngredientSpend > 100000000)) ||
     !Array.isArray(costingIngredients) ||
     costingIngredients.length > 100 ||
     !Array.isArray(otherExpenses) ||
@@ -821,11 +861,31 @@ router.put("/kitchen/tasks/:id/cost-breakdown", async (req, res) => {
     task.costingHotelName = hotelName;
     task.costingIngredients = cleanIngredients;
     task.otherExpenses = cleanOtherExpenses;
+    task.manualIngredientSpend = manualIngredientSpend;
     await task.save();
     return res.json({ task: serializeTask(task) });
   } catch (error) {
     console.error("Admin cost breakdown update failed:", error);
     return res.status(500).json({ error: "Unable to save this cost breakdown right now." });
+  }
+});
+
+router.delete("/kitchen/tasks/:id/cost-breakdown", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ error: "Choose a valid kitchen task." });
+  }
+  try {
+    const task = await KitchenTask.findById(req.params.id);
+    if (!task) return res.status(404).json({ error: "Kitchen task not found." });
+    task.costingHotelName = "";
+    task.costingIngredients = [];
+    task.otherExpenses = [];
+    task.manualIngredientSpend = null;
+    await task.save();
+    return res.json({ message: "Admin cost breakdown deleted." });
+  } catch (error) {
+    console.error("Admin cost breakdown deletion failed:", error);
+    return res.status(500).json({ error: "Unable to delete this cost breakdown right now." });
   }
 });
 

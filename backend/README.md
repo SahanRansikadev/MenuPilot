@@ -58,13 +58,15 @@ For local smoke testing, run `npm test`, then `npm run dev` and request `http://
 - `PATCH /api/feedback/:userId/reply` and `PATCH /api/feedback/:userId/like` — admin-only feedback response and like controls
 - `GET`/`POST /api/admin/foods`, `/api/admin/drinks`, and `/api/admin/ingredients`, plus `PUT`/`DELETE /api/admin/foods/:id`, `/api/admin/drinks/:id`, and `/api/admin/ingredients/:id` — admin catalog management; items referenced by existing bookings cannot be deleted
 - `GET /api/admin/kitchen/tasks`, `PUT /api/admin/kitchen/tasks/:id`, and `DELETE /api/admin/kitchen/tasks/:id` — admin kitchen-task history and management
+- `GET /api/admin/kitchen/tasks/:id` — admin detail view for a kitchen task, including its guest and actual booking meal type
 - `POST /api/admin/kitchen/meal-tasks` — assign one booking meal, its recipe, and supply list to a kitchen team member; planned quantities and units are optional, guest-provided ingredients are rejected, and missing catalog ingredients are added
 - `GET /api/admin/kitchen/costing` and `PATCH /api/admin/kitchen/tasks/:id/costing` — review and confirm the kitchen team's actual cost
-- `PUT /api/admin/kitchen/tasks/:id/cost-breakdown` — save hotel-specific ingredient and other-expense itemization and compare it with the kitchen-submitted total
+- `PUT`/`DELETE /api/admin/kitchen/tasks/:id/cost-breakdown` — save or delete admin ingredient and other-expense entries, optionally compare the ingredient total with manual ingredient spend, and compare the itemized total with the kitchen submission (without deleting the task)
 - `POST /api/admin/kitchen/tasks` — legacy menu-recipe task assignment
-- `GET /api/kitchen/tasks` and `DELETE /api/kitchen/tasks/:id` — view or delete an eligible task assigned to the kitchen-team member
+- `GET /api/kitchen/tasks` — kitchen-team member's assigned tasks
 - `PATCH /api/kitchen/tasks/:id/status` — kitchen team advances an assigned task through accepted, preparing, and ready
 - `PATCH /api/kitchen/tasks/:id/supply` — kitchen team submits received/missing supply checks, optional actual quantity and price per received ingredient, kitchen notes, and the required actual total
+- `DELETE /api/kitchen/tasks/:id/supply` — kitchen team deletes its submitted checklist/costing without deleting the administrator-assigned task
 - `GET /api/chat/messages` and `POST /api/chat/messages` — shared persisted chat for admin and kitchen-team accounts
 - `GET /api/hotels` — guest-accessible hotel branch list for booking
 - `GET /api/foods?search=...` — searches the authenticated shared food catalog

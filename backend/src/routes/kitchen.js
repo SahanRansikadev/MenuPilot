@@ -168,7 +168,7 @@ router.patch("/tasks/:id/supply", async (req, res) => {
   }
 });
 
-router.delete("/tasks/:id", async (req, res) => {
+router.delete("/tasks/:id/supply", async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) {
     return res.status(400).json({ error: "Choose a valid kitchen task." });
   }
@@ -176,13 +176,24 @@ router.delete("/tasks/:id", async (req, res) => {
     const task = await KitchenTask.findOne({ _id: req.params.id, assignedTo: req.userId });
     if (!task) return res.status(404).json({ error: "Kitchen task not found." });
     if (task.status === "ready" || task.status === "cancelled" || task.costingStatus === "confirmed") {
-      return res.status(409).json({ error: "Completed, cancelled, or confirmed kitchen tasks cannot be deleted." });
+      return res.status(409).json({ error: "The submitted costing for this task can no longer be deleted." });
     }
-    await task.deleteOne();
-    return res.json({ message: "Kitchen task deleted." });
+    if (task.costingStatus !== "submitted") {
+      return res.status(409).json({ error: "There is no submitted costing to delete." });
+    }
+    task.supplies.forEach((supply) => {
+      supply.received = false;
+      supply.actualQuantity = null;
+      supply.actualPrice = null;
+    });
+    task.actualTotalPrice = null;
+    task.kitchenNotes = "";
+    task.costingStatus = "not_submitted";
+    await task.save();
+    return res.json({ message: "Submitted kitchen costing deleted." });
   } catch (error) {
-    console.error("Kitchen task deletion failed:", error);
-    return res.status(500).json({ error: "Unable to delete this kitchen task right now." });
+    console.error("Kitchen costing deletion failed:", error);
+    return res.status(500).json({ error: "Unable to delete this submitted costing right now." });
   }
 });
 

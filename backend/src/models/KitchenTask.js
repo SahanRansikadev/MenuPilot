@@ -47,6 +47,7 @@ const kitchenTaskSchema = new mongoose.Schema(
     costingHotelName: { type: String, trim: true, maxlength: 100, default: "" },
     costingIngredients: { type: [costingIngredientSchema], default: [] },
     otherExpenses: { type: [otherExpenseSchema], default: [] },
+    manualIngredientSpend: { type: Number, min: 0, max: 100000000, default: null },
     foods: { type: [{ name: { type: String, required: true, maxlength: 100 } }], default: [] },
     drinks: { type: [{ name: { type: String, required: true, maxlength: 100 } }], default: [] },
     desserts: { type: [{ name: { type: String, required: true, maxlength: 100 } }], default: [] },

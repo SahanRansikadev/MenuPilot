@@ -205,17 +205,17 @@ export default function KitchenTeamPage() {
     }
   }
 
-  async function deleteTask(task: KitchenTask) {
-    if (!window.confirm(`Delete your kitchen task "${task.recipeName}"?`)) return;
+  async function deleteSupplySubmission(task: KitchenTask) {
+    if (!window.confirm(`Delete your submitted checklist and costing for "${task.recipeName}"? The assigned task will remain.`)) return;
     setBusyTaskId(task.id);
     setPageError("");
     setMessage("");
     try {
-      await request(`/kitchen/tasks/${task.id}`, { method: "DELETE" });
-      setMessage(`Kitchen task "${task.recipeName}" deleted.`);
+      await request(`/kitchen/tasks/${task.id}/supply`, { method: "DELETE" });
+      setMessage(`Submitted checklist and costing for "${task.recipeName}" deleted. The assigned task remains.`);
       await loadTasks();
     } catch (error) {
-      setPageError(error instanceof Error ? error.message : "Unable to delete this kitchen task.");
+      setPageError(error instanceof Error ? error.message : "Unable to delete this submitted costing.");
     } finally {
       setBusyTaskId("");
     }
@@ -379,6 +379,7 @@ export default function KitchenTeamPage() {
                             {busyTaskId === task.id ? "Submitting..." : task.costingStatus === "submitted" ? "Update checklist & total" : "Submit checklist & total"}
                           </button>
                           {task.costingStatus === "submitted" && <small className="admin-form-hint">Submitted for admin costing confirmation.</small>}
+                          {task.costingStatus === "submitted" && <button type="button" className="admin-secondary-button danger" disabled={busyTaskId === task.id} onClick={() => void deleteSupplySubmission(task)}><Trash2 size={14} />Delete submitted details</button>}
                         </form>
                       ) : (
                         <div>
@@ -387,7 +388,8 @@ export default function KitchenTeamPage() {
                             <form className="kitchen-supply-form" onSubmit={(event) => void submitSupply(task, event)}>
                               <label className="kitchen-total-price">Actual total supplier price<input required type="number" min="0" max="100000000" step="any" value={supplyDrafts[task.id]?.actualTotalPrice || ""} onChange={(event) => updateSupplyDraft(task.id, { actualTotalPrice: event.target.value })} /></label>
                               <label className="kitchen-task-note-input">Kitchen note <small>Optional</small><textarea rows={2} maxLength={1000} value={supplyDrafts[task.id]?.kitchenNotes || ""} onChange={(event) => updateSupplyDraft(task.id, { kitchenNotes: event.target.value })} placeholder="Add a note for the administrator..." /></label>
-                              <button className="admin-primary-button" type="submit" disabled={busyTaskId === task.id}>{busyTaskId === task.id ? "Submitting..." : "Submit actual total"}</button>
+                              <button className="admin-primary-button" type="submit" disabled={busyTaskId === task.id}>{busyTaskId === task.id ? "Saving..." : task.costingStatus === "submitted" ? "Update actual total" : "Submit actual total"}</button>
+                              {task.costingStatus === "submitted" && <button type="button" className="admin-secondary-button danger" disabled={busyTaskId === task.id} onClick={() => void deleteSupplySubmission(task)}><Trash2 size={14} />Delete submitted details</button>}
                             </form>
                           )}
                         </div>
@@ -400,7 +402,6 @@ export default function KitchenTeamPage() {
                     <div className="kitchen-task-actions">
                       {action && <button className="admin-primary-button" disabled={busyTaskId === task.id || (action.status === "ready" && task.mealIndex !== null && task.mealIndex !== undefined && !["submitted", "confirmed"].includes(task.costingStatus))} onClick={() => void updateStatus(task, action.status)}>{busyTaskId === task.id ? "Updating..." : action.label}</button>}
                       {["sent", "accepted", "preparing"].includes(task.status) && <button className="admin-secondary-button" disabled={busyTaskId === task.id} onClick={() => void updateStatus(task, "cancelled")}>Decline</button>}
-                      {task.status !== "ready" && task.status !== "cancelled" && task.costingStatus !== "confirmed" && <button className="admin-secondary-button danger" disabled={busyTaskId === task.id} onClick={() => void deleteTask(task)}><Trash2 size={14} />Delete task</button>}
                     </div>
                   </article>
                 );

@@ -370,7 +370,21 @@ html::-webkit-scrollbar-thumb{background:var(--blue);border:2px solid #edf1f7;bo
 .admin-costing-summary strong.matched{color:#398760}
 .admin-costing-summary strong.mismatch{color:#b85f59}
 .costing-print-sheet{display:none}
+.admin-costing-page{min-height:100vh;background:#f6f8fb;color:var(--ink)}
+.admin-costing-page .dashboard-content{max-width:1100px}
+.admin-costing-page .dashboard-breadcrumb a{display:inline-flex;align-items:center;gap:6px;color:#718198}
+.admin-costing-page .dashboard-breadcrumb a:hover{color:var(--blue)}
+.admin-costing-form>label input{width:100%;min-width:0;height:36px;padding:0 9px;border:1px solid #e3e9f0;border-radius:5px;background:#fff;color:#40546c;font:500 9px 'DM Sans',sans-serif}
+.admin-costing-form>label input:focus,.admin-costing-form input:focus{border-color:#8daeea;outline:0;box-shadow:0 0 0 3px #2864df12}
+.admin-costing-form>label.admin-costing-manual-spend{gap:5px}
+.admin-costing-manual-spend small{color:#9aa5b2;font-size:8px;font-weight:500}
+.admin-costing-form>label.admin-costing-other-toggle{display:flex;align-items:center;gap:8px}
+.admin-costing-other-toggle input{width:15px;height:15px;accent-color:var(--blue)}
+.admin-costing-form .admin-costing-entry-heading .admin-secondary-button{min-height:30px}
+.admin-costing-page .dashboard-welcome{align-items:flex-end}
+.admin-success-message{margin:0 0 15px}
 @media(max-width:650px){.admin-costing-filters{grid-template-columns:1fr}.admin-costing-detail-grid{grid-template-columns:1fr}.admin-costing-ingredient-row{grid-template-columns:minmax(0,1fr) minmax(70px,.7fr) 31px}.admin-costing-ingredient-row input:nth-child(3){display:none}.admin-costing-ingredient-row input:nth-child(4){grid-column:1/3}.admin-costing-line-total{grid-column:2;grid-row:2}.admin-costing-ingredient-row button{grid-column:3;grid-row:2}.admin-costing-expense-row{grid-template-columns:minmax(0,1fr) minmax(80px,.8fr) 31px}.admin-costing-expense-row input:nth-child(2){grid-column:1}.admin-costing-expense-row input:nth-child(3){grid-column:2}.admin-costing-expense-row button{grid-column:3;grid-row:1}}
+@media(max-width:600px){.admin-costing-page .dashboard-content{padding:24px 14px 14px}.admin-costing-page .dashboard-topbar{padding:0 14px}.admin-costing-page .dashboard-welcome .admin-secondary-button{align-self:flex-start}}
 @media print{ @page{margin:14mm} body *{visibility:hidden!important}.costing-print-sheet,.costing-print-sheet *{visibility:visible!important}.costing-print-sheet{display:block!important;position:absolute;left:0;top:0;width:100%;padding:20px!important;background:#fff!important;color:#111!important;font:12px Arial,sans-serif!important}.costing-print-sheet h1{font-size:20px}.costing-print-sheet h2{margin-top:20px}.costing-print-sheet p{margin:7px 0}.costing-print-sheet table{width:100%;margin:16px 0;border-collapse:collapse}.costing-print-sheet th,.costing-print-sheet td{padding:7px;border:1px solid #bbb;text-align:left}.costing-print-sheet th{background:#eee!important}}
 .admin-kitchen-workspace{display:grid;gap:15px}
 .admin-booking-meal-queue{display:grid;gap:10px}
