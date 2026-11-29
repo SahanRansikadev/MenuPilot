@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Booking = require("../models/Booking");
+const Drink = require("../models/Drink");
 const Food = require("../models/Food");
 const Hotel = require("../models/Hotel");
 const Ingredient = require("../models/Ingredient");
@@ -48,6 +49,10 @@ function serializeBooking(booking) {
         id: food.foodId.toString(),
         name: food.name,
       })),
+      drinks: (meal.drinks || []).map((drink) => ({
+        id: drink.drinkId.toString(),
+        name: drink.name,
+      })),
     })),
     isVegetarian: booking.isVegetarian,
     hasAllergies: booking.hasAllergies,
@@ -64,10 +69,18 @@ async function buildBookingFields(value) {
   const requestedFoodIds = [...new Set(
     value.meals.flatMap((meal) => [...meal.foodIds, ...meal.dessertIds]),
   )];
+  const requestedDrinkIds = [...new Set(value.meals.flatMap((meal) => meal.drinkIds))];
   const foods = await Food.find({ _id: { $in: requestedFoodIds } }).select("name").lean();
   const foodById = new Map(foods.map((food) => [food._id.toString(), food]));
   if (foodById.size !== requestedFoodIds.length) {
     return { error: "One or more selected foods or desserts are no longer available." };
+  }
+  const drinks = requestedDrinkIds.length
+    ? await Drink.find({ _id: { $in: requestedDrinkIds } }).select("name").lean()
+    : [];
+  const drinkById = new Map(drinks.map((drink) => [drink._id.toString(), drink]));
+  if (drinkById.size !== requestedDrinkIds.length) {
+    return { error: "One or more selected drinks are no longer available." };
   }
 
   const requestedIngredientIds = [
@@ -110,6 +123,10 @@ async function buildBookingFields(value) {
         desserts: meal.dessertIds.map((foodId) => ({
           foodId,
           name: foodById.get(foodId).name,
+        })),
+        drinks: meal.drinkIds.map((drinkId) => ({
+          drinkId,
+          name: drinkById.get(drinkId).name,
         })),
       })),
       isVegetarian: value.isVegetarian,

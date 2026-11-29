@@ -10,7 +10,7 @@ router.use(requireAuth, requireRole("guest"));
 router.get("/", async (_req, res) => {
   try {
     const records = await Menu.find()
-      .select("hotelName mealType recipeNames foods desserts name description createdAt")
+      .select("hotelName mealType recipeNames foods drinks desserts name description createdAt")
       .sort({ hotelName: 1, mealType: 1, createdAt: 1 })
       .limit(1000)
       .lean();
@@ -21,16 +21,18 @@ router.get("/", async (_req, res) => {
         hotelName: record.hotelName,
         mealType: record.mealType,
         foods: [],
+        drinks: [],
         desserts: [],
         description: "",
       };
       const recipeNames = record.recipeNames?.length
         ? record.recipeNames
         : record.name ? [record.name] : [];
-      const hasCategorizedRecipes = Boolean(record.foods?.length || record.desserts?.length);
+      const hasCategorizedRecipes = Boolean(record.foods?.length || record.drinks?.length || record.desserts?.length);
       const foods = hasCategorizedRecipes ? record.foods || [] : recipeNames;
+      const drinks = Array.isArray(record.drinks) ? record.drinks : [];
       const desserts = Array.isArray(record.desserts) ? record.desserts : [];
-      [["foods", foods], ["desserts", desserts]].forEach(([category, names]) => {
+      [["foods", foods], ["drinks", drinks], ["desserts", desserts]].forEach(([category, names]) => {
         const existingNames = new Set(group[category].map((name) => name.toLocaleLowerCase("en")));
         names.forEach((name) => {
           const normalized = name.trim().toLocaleLowerCase("en");

@@ -78,7 +78,7 @@ type HotelBranch = {
   location: string;
 };
 
-type FoodSearchCategory = "food" | "dessert";
+type FoodSearchCategory = "food" | "drink" | "dessert";
 
 type SavedBooking = {
   id: string;
@@ -93,6 +93,7 @@ type SavedBooking = {
     name?: string;
     time: string;
     foods: CatalogFood[];
+    drinks: CatalogFood[];
     desserts: CatalogFood[];
     hasIngredients: boolean;
     ingredients: CatalogIngredient[];
@@ -133,6 +134,7 @@ export default function GuestDashboard() {
   const [foodSearchLoading, setFoodSearchLoading] = useState<Record<string, boolean>>({});
   const [foodSearchErrors, setFoodSearchErrors] = useState<Record<string, string>>({});
   const [foodsByMeal, setFoodsByMeal] = useState<Record<string, CatalogFood[]>>({});
+  const [drinksByMeal, setDrinksByMeal] = useState<Record<string, CatalogFood[]>>({});
   const [dessertsByMeal, setDessertsByMeal] = useState<Record<string, CatalogFood[]>>({});
   const [addingFoodForMeal, setAddingFoodForMeal] = useState<string | null>(null);
   const [isVegetarian, setIsVegetarian] = useState<boolean | null>(null);
@@ -256,6 +258,7 @@ export default function GuestDashboard() {
         setSelectedMealTimes(Object.fromEntries(booking.meals.map((meal) => [meal.type, meal.time])));
         setOtherMealName(booking.meals.find((meal) => meal.type === "Other")?.name || "");
         setFoodsByMeal(Object.fromEntries(booking.meals.map((meal) => [meal.type, meal.foods])));
+        setDrinksByMeal(Object.fromEntries(booking.meals.map((meal) => [meal.type, meal.drinks || []])));
         setDessertsByMeal(Object.fromEntries(booking.meals.map((meal) => [meal.type, meal.desserts])));
         setHasIngredientsByMeal(Object.fromEntries(booking.meals.map((meal) => [meal.type, meal.hasIngredients])));
         setIngredientsByMeal(Object.fromEntries(booking.meals.map((meal) => [meal.type, meal.ingredients])));
@@ -289,28 +292,35 @@ export default function GuestDashboard() {
       setFoodSearchErrors((current) => ({ ...current, [meal]: "" }));
 
       try {
+        const category: FoodSearchCategory = meal.startsWith("drink:")
+          ? "drink"
+          : meal.startsWith("dessert:")
+            ? "dessert"
+            : "food";
+        const resource = category === "drink" ? "drinks" : "foods";
         const response = await fetch(
-          `${API_BASE_URL}/foods?search=${encodeURIComponent(query.trim())}`,
+          `${API_BASE_URL}/${resource}?search=${encodeURIComponent(query.trim())}`,
           { credentials: "include" },
         );
-        const result: { foods?: CatalogFood[]; error?: string } = await response.json();
+        const result: { foods?: CatalogFood[]; drinks?: CatalogFood[]; error?: string } = await response.json();
+        const entries = category === "drink" ? result.drinks : result.foods;
 
         if (response.status === 401) {
           router.replace("/");
           return;
         }
-        if (!response.ok || !result.foods) {
-          throw new Error(result.error || "Unable to search foods.");
+        if (!response.ok || !entries) {
+          throw new Error(result.error || `Unable to search ${resource}.`);
         }
 
         if (active) {
-          setFoodResults((current) => ({ ...current, [meal]: result.foods || [] }));
+          setFoodResults((current) => ({ ...current, [meal]: entries }));
         }
       } catch (error) {
         if (active) {
           setFoodSearchErrors((current) => ({
             ...current,
-            [meal]: error instanceof Error ? error.message : "Unable to search foods.",
+            [meal]: error instanceof Error ? error.message : "Unable to search this catalog.",
           }));
         }
       } finally {
@@ -414,6 +424,7 @@ export default function GuestDashboard() {
     setFoodSearchLoading({});
     setFoodSearchErrors({});
     setFoodsByMeal({});
+    setDrinksByMeal({});
     setDessertsByMeal({});
     setAddingFoodForMeal(null);
     setIsVegetarian(null);
@@ -470,6 +481,11 @@ export default function GuestDashboard() {
         delete next[option];
         return next;
       });
+      setDrinksByMeal((current) => {
+        const next = { ...current };
+        delete next[option];
+        return next;
+      });
       setDessertsByMeal((current) => {
         const next = { ...current };
         delete next[option];
@@ -478,24 +494,28 @@ export default function GuestDashboard() {
       setFoodQueries((current) => {
         const next = { ...current };
         delete next[option];
+        delete next[`drink:${option}`];
         delete next[`dessert:${option}`];
         return next;
       });
       setFoodResults((current) => {
         const next = { ...current };
         delete next[option];
+        delete next[`drink:${option}`];
         delete next[`dessert:${option}`];
         return next;
       });
       setFoodSearchLoading((current) => {
         const next = { ...current };
         delete next[option];
+        delete next[`drink:${option}`];
         delete next[`dessert:${option}`];
         return next;
       });
       setFoodSearchErrors((current) => {
         const next = { ...current };
         delete next[option];
+        delete next[`drink:${option}`];
         delete next[`dessert:${option}`];
         return next;
       });
@@ -530,7 +550,11 @@ export default function GuestDashboard() {
         return next;
       });
       if (activeIngredientSearchMeal === option) setActiveIngredientSearchMeal(null);
-      if (activeFoodSearchMeal === option || activeFoodSearchMeal === `dessert:${option}`) {
+      if (
+        activeFoodSearchMeal === option ||
+        activeFoodSearchMeal === `drink:${option}` ||
+        activeFoodSearchMeal === `dessert:${option}`
+      ) {
         setActiveFoodSearchMeal(null);
       }
     }
@@ -540,16 +564,21 @@ export default function GuestDashboard() {
   }
 
   function selectFoodForMeal(meal: string, food: CatalogFood, category: FoodSearchCategory = "food") {
-    const searchKey = category === "dessert" ? `dessert:${meal}` : meal;
+    const searchKey = category === "food" ? meal : `${category}:${meal}`;
     const selectedFoods = foodsByMeal[meal] || [];
+    const selectedDrinks = drinksByMeal[meal] || [];
     const selectedDesserts = dessertsByMeal[meal] || [];
-    if ([...selectedFoods, ...selectedDesserts].some((selected) => selected.id === food.id)) return;
-    if (selectedFoods.length + selectedDesserts.length >= 20) {
-      setFoodSearchErrors((current) => ({ ...current, [searchKey]: "Choose no more than 20 foods and desserts for one meal." }));
+    if ([...selectedFoods, ...selectedDrinks, ...selectedDesserts].some((selected) => selected.id === food.id)) return;
+    if (selectedFoods.length + selectedDrinks.length + selectedDesserts.length >= 20) {
+      setFoodSearchErrors((current) => ({ ...current, [searchKey]: "Choose no more than 20 foods, drinks, and desserts for one meal." }));
       return;
     }
 
-    const setSelection = category === "dessert" ? setDessertsByMeal : setFoodsByMeal;
+    const setSelection = category === "drink"
+      ? setDrinksByMeal
+      : category === "dessert"
+        ? setDessertsByMeal
+        : setFoodsByMeal;
     setSelection((current) => {
       const latestFoods = current[meal] || [];
       if (latestFoods.some((selected) => selected.id === food.id)) return current;
@@ -561,11 +590,15 @@ export default function GuestDashboard() {
   }
 
   async function addNewFoodForMeal(meal: string, category: FoodSearchCategory = "food") {
-    const searchKey = category === "dessert" ? `dessert:${meal}` : meal;
+    const searchKey = category === "food" ? meal : `${category}:${meal}`;
     const name = (foodQueries[searchKey] || "").trim();
     if (!name) return;
-    if ((foodsByMeal[meal] || []).length + (dessertsByMeal[meal] || []).length >= 20) {
-      setFoodSearchErrors((current) => ({ ...current, [searchKey]: "Choose no more than 20 foods and desserts for one meal." }));
+    if (
+      (foodsByMeal[meal] || []).length +
+      (drinksByMeal[meal] || []).length +
+      (dessertsByMeal[meal] || []).length >= 20
+    ) {
+      setFoodSearchErrors((current) => ({ ...current, [searchKey]: "Choose no more than 20 foods, drinks, and desserts for one meal." }));
       return;
     }
 
@@ -573,27 +606,29 @@ export default function GuestDashboard() {
     setFoodSearchErrors((current) => ({ ...current, [searchKey]: "" }));
 
     try {
-      const response = await fetch(`${API_BASE_URL}/foods`, {
+      const resource = category === "drink" ? "drinks" : "foods";
+      const response = await fetch(`${API_BASE_URL}/${resource}`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name }),
       });
-      const result: { food?: CatalogFood; error?: string } = await response.json();
+      const result: { food?: CatalogFood; drink?: CatalogFood; error?: string } = await response.json();
+      const entry = category === "drink" ? result.drink : result.food;
 
       if (response.status === 401) {
         router.replace("/");
         return;
       }
-      if (!response.ok || !result.food) {
-        throw new Error(result.error || "Unable to add this food.");
+      if (!response.ok || !entry) {
+        throw new Error(result.error || `Unable to add this ${category}.`);
       }
 
-      selectFoodForMeal(meal, result.food, category);
+      selectFoodForMeal(meal, entry, category);
     } catch (error) {
       setFoodSearchErrors((current) => ({
         ...current,
-        [searchKey]: error instanceof Error ? error.message : "Unable to add this food.",
+        [searchKey]: error instanceof Error ? error.message : `Unable to add this ${category}.`,
       }));
     } finally {
       setAddingFoodForMeal(null);
@@ -887,6 +922,7 @@ export default function GuestDashboard() {
             hasIngredients: hasIngredientsByMeal[type] === true,
             ingredientIds: (ingredientsByMeal[type] || []).map((ingredient) => ingredient.id),
             foodIds: (foodsByMeal[type] || []).map((food) => food.id),
+            drinkIds: (drinksByMeal[type] || []).map((drink) => drink.id),
             dessertIds: (dessertsByMeal[type] || []).map((food) => food.id),
           })),
           isVegetarian,
@@ -936,14 +972,20 @@ export default function GuestDashboard() {
     left.getDate() === right.getDate();
 
   function renderFoodSearch(meal: string, category: FoodSearchCategory) {
-    const searchKey = category === "dessert" ? `dessert:${meal}` : meal;
+    const searchKey = category === "food" ? meal : `${category}:${meal}`;
     const query = foodQueries[searchKey] || "";
     const results = foodResults[searchKey] || [];
-    const selectedFoods = [...(foodsByMeal[meal] || []), ...(dessertsByMeal[meal] || [])];
+    const selectedFoods = [
+      ...(foodsByMeal[meal] || []),
+      ...(drinksByMeal[meal] || []),
+      ...(dessertsByMeal[meal] || []),
+    ];
     const exactMatch = results.some(
       (food) => food.name.toLocaleLowerCase() === query.trim().toLocaleLowerCase(),
     );
-    const label = category === "dessert" ? "Search desserts" : "Search foods";
+    const plural = category === "drink" ? "drinks" : category === "dessert" ? "desserts" : "foods";
+    const singular = category === "drink" ? "drink" : category === "dessert" ? "dessert" : "food";
+    const label = `Search ${plural}`;
 
     return (
       <>
@@ -972,12 +1014,12 @@ export default function GuestDashboard() {
                 void addNewFoodForMeal(meal, category);
               }
             }}
-            placeholder={`Search or add ${category === "dessert" ? "a dessert" : "food"} for ${meal.toLocaleLowerCase()}...`}
+            placeholder={`Search or add a ${singular} for ${meal.toLocaleLowerCase()}...`}
             aria-label={`${label} for ${meal}`}
           />
         </label>
         {activeFoodSearchMeal === searchKey && foodSearchLoading[searchKey] && (
-          <small className="planner-food-status">Searching {category === "dessert" ? "desserts" : "foods"}...</small>
+          <small className="planner-food-status">Searching {plural}...</small>
         )}
         {activeFoodSearchMeal === searchKey && foodSearchErrors[searchKey] && (
           <p className="planner-form-error" role="alert">{foodSearchErrors[searchKey]}</p>
@@ -985,12 +1027,12 @@ export default function GuestDashboard() {
         {activeFoodSearchMeal === searchKey && !foodSearchLoading[searchKey] && !foodSearchErrors[searchKey] && results.length === 0 && (
           <small className="planner-food-status">
             {query.trim()
-              ? `No matching ${category === "dessert" ? "desserts" : "foods"} yet. Add it to the shared catalog.`
-              : `No ${category === "dessert" ? "desserts" : "foods"} in the catalog yet. Search for one to add it.`}
+              ? `No matching ${plural} yet. Add it to the shared catalog.`
+              : `No ${plural} in the catalog yet. Search for one to add it.`}
           </small>
         )}
         {activeFoodSearchMeal === searchKey && !foodSearchLoading[searchKey] && results.length > 0 && (
-          <div className="planner-food-results" aria-label={`Available ${category === "dessert" ? "desserts" : "foods"} for ${meal}`}>
+          <div className="planner-food-results" aria-label={`Available ${plural} for ${meal}`}>
             {results.map((food) => {
               const alreadySelected = selectedFoods.some((selected) => selected.id === food.id);
               return (
@@ -1013,9 +1055,7 @@ export default function GuestDashboard() {
             disabled={addingFoodForMeal === searchKey}
             onClick={() => void addNewFoodForMeal(meal, category)}
           >
-            {addingFoodForMeal === searchKey
-              ? `Adding ${category === "dessert" ? "dessert" : "food"}...`
-              : `Add "${query.trim()}" and select`}
+            {addingFoodForMeal === searchKey ? `Adding ${singular}...` : `Add "${query.trim()}" and select`}
           </button>
         )}
       </>
@@ -1415,6 +1455,7 @@ export default function GuestDashboard() {
                 <div className="planner-food-selections">
                   {selectedMeals.map((meal) => {
                     const selectedFoods = foodsByMeal[meal] || [];
+                    const selectedDrinks = drinksByMeal[meal] || [];
                     const selectedDesserts = dessertsByMeal[meal] || [];
 
                     return (
@@ -1443,6 +1484,30 @@ export default function GuestDashboard() {
                           </div>
                         )}
                         {renderFoodSearch(meal, "food")}
+                        <div className="planner-dessert-heading">
+                          <b>Drinks</b><span>Optional</span>
+                        </div>
+                        {selectedDrinks.length > 0 && (
+                          <div className="planner-selected-foods planner-selected-drinks">
+                            <span className="planner-dessert-caption">Selected drinks</span>
+                            {selectedDrinks.map((drink) => (
+                              <span className="planner-food-chip" key={drink.id}>
+                                {drink.name}
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${drink.name} from ${meal} drinks`}
+                                  onClick={() => setDrinksByMeal((current) => ({
+                                    ...current,
+                                    [meal]: (current[meal] || []).filter((selected) => selected.id !== drink.id),
+                                  }))}
+                                >
+                                  <X size={12} />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {renderFoodSearch(meal, "drink")}
                         {selectedDesserts.length > 0 && (
                           <div className="planner-selected-foods planner-selected-desserts">
                             <span className="planner-dessert-caption">Selected desserts</span>

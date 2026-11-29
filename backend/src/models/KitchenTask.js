@@ -24,6 +24,7 @@ const kitchenTaskSchema = new mongoose.Schema(
     ingredients: { type: [{ type: String, trim: true, maxlength: 100 }], default: [] },
     supplies: { type: [supplyItemSchema], default: [] },
     foods: { type: [{ name: { type: String, required: true, maxlength: 100 } }], default: [] },
+    drinks: { type: [{ name: { type: String, required: true, maxlength: 100 } }], default: [] },
     desserts: { type: [{ name: { type: String, required: true, maxlength: 100 } }], default: [] },
     guestIngredients: { type: [{ name: { type: String, required: true, maxlength: 100 } }], default: [] },
     isVegetarian: { type: Boolean, default: false },

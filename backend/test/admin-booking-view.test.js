@@ -28,6 +28,7 @@ test("admins can view guest identity, meal selections, dietary details, and note
       hasIngredients: true,
       ingredients: [{ ingredientId: new mongoose.Types.ObjectId(), name: "Coconut milk" }],
       foods: [{ foodId: new mongoose.Types.ObjectId(), name: "Coconut curry" }],
+      drinks: [{ drinkId: new mongoose.Types.ObjectId(), name: "Ceylon tea" }],
     }],
     isVegetarian: false,
     hasAllergies: true,
@@ -65,6 +66,7 @@ test("admins can view guest identity, meal selections, dietary details, and note
   const result = await response.json();
   assert.equal(result.bookings[0].guest.email, "alex@example.com");
   assert.equal(result.bookings[0].meals[0].foods[0].name, "Coconut curry");
+  assert.equal(result.bookings[0].meals[0].drinks[0].name, "Ceylon tea");
   assert.equal(result.bookings[0].meals[0].ingredients[0].name, "Coconut milk");
   assert.equal(result.bookings[0].allergyCount, 1);
   assert.equal(result.bookings[0].notes, "Please avoid peanuts.");

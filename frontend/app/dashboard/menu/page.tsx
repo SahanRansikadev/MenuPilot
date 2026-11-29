@@ -33,9 +33,9 @@ const demoProperties = [
     location: "Galle, Southern Province",
     description: "A relaxed coastal menu featuring fresh local ingredients.",
     meals: [
-      { name: "Breakfast", foods: ["Coconut pancakes", "Tropical fruit platter", "String hoppers with dhal"], desserts: [], note: "Vegetarian options available", Icon: Coffee },
-      { name: "Lunch", foods: ["Grilled catch of the day", "Red rice", "Garden salad", "Lime curry"], desserts: [], note: "Fresh seafood · Vegan curry on request", Icon: Soup },
-      { name: "Dinner", foods: ["Roast chicken with herbs", "Jackfruit curry"], desserts: ["Watalappan"], note: "Ask about today's catch", Icon: Utensils },
+      { name: "Breakfast", foods: ["Coconut pancakes", "Tropical fruit platter", "String hoppers with dhal"], drinks: ["Ceylon tea", "Fresh juice"], desserts: [], note: "Vegetarian options available", Icon: Coffee },
+      { name: "Lunch", foods: ["Grilled catch of the day", "Red rice", "Garden salad", "Lime curry"], drinks: ["Lime soda"], desserts: [], note: "Fresh seafood · Vegan curry on request", Icon: Soup },
+      { name: "Dinner", foods: ["Roast chicken with herbs", "Jackfruit curry"], drinks: ["Ginger beer"], desserts: ["Watalappan"], note: "Ask about today's catch", Icon: Utensils },
     ],
   },
   {
@@ -43,9 +43,9 @@ const demoProperties = [
     location: "Colombo, Western Province",
     description: "A bright city stay with Sri Lankan favourites and light bites.",
     meals: [
-      { name: "Breakfast", foods: ["Egg hoppers", "Pol roti", "Seasonal fruit", "Ceylon tea"], desserts: [], note: "Gluten-free choices available", Icon: Coffee },
-      { name: "Lunch", foods: ["Chicken biryani", "Cashew curry", "Cucumber sambol"], desserts: [], note: "Vegetarian biryani available", Icon: Soup },
-      { name: "Dinner", foods: ["Pepper crab", "Coconut rice", "Mixed vegetable curry"], desserts: ["Curd and treacle"], note: "Seafood · Dairy-free dessert available", Icon: Utensils },
+      { name: "Breakfast", foods: ["Egg hoppers", "Pol roti", "Seasonal fruit", "Ceylon tea"], drinks: ["Fresh juice"], desserts: [], note: "Gluten-free choices available", Icon: Coffee },
+      { name: "Lunch", foods: ["Chicken biryani", "Cashew curry", "Cucumber sambol"], drinks: ["Iced tea"], desserts: [], note: "Vegetarian biryani available", Icon: Soup },
+      { name: "Dinner", foods: ["Pepper crab", "Coconut rice", "Mixed vegetable curry"], drinks: ["Fresh lime soda"], desserts: ["Curd and treacle"], note: "Seafood · Dairy-free dessert available", Icon: Utensils },
     ],
   },
   {
@@ -53,9 +53,9 @@ const demoProperties = [
     location: "Ella, Uva Province",
     description: "Comforting hill-country dishes made with seasonal produce.",
     meals: [
-      { name: "Breakfast", foods: ["Warm oats", "Local honey", "Fresh fruit", "Vegetable omelette"], desserts: [], note: "Vegan breakfast available", Icon: Coffee },
-      { name: "Lunch", foods: ["Pumpkin soup", "Roast vegetable wraps", "Green salad"], desserts: [], note: "Vegetarian · Gluten-free on request", Icon: Soup },
-      { name: "Dinner", foods: ["Black pork curry", "Red rice", "Beetroot curry"], desserts: ["Jaggery pudding"], note: "A mild curry option is available", Icon: Utensils },
+      { name: "Breakfast", foods: ["Warm oats", "Local honey", "Fresh fruit", "Vegetable omelette"], drinks: ["Black tea"], desserts: [], note: "Vegan breakfast available", Icon: Coffee },
+      { name: "Lunch", foods: ["Pumpkin soup", "Roast vegetable wraps", "Green salad"], drinks: ["Passionfruit cooler"], desserts: [], note: "Vegetarian · Gluten-free on request", Icon: Soup },
+      { name: "Dinner", foods: ["Black pork curry", "Red rice", "Beetroot curry"], drinks: ["Ginger tea"], desserts: ["Jaggery pudding"], note: "A mild curry option is available", Icon: Utensils },
     ],
   },
   {
@@ -63,9 +63,9 @@ const demoProperties = [
     location: "Bentota, Southern Province",
     description: "A tropical resort menu with beachside classics and island flavours.",
     meals: [
-      { name: "Breakfast", foods: ["Pittu", "Coconut sambol", "Banana pancakes", "Fresh juice"], desserts: [], note: "Vegan options available", Icon: Coffee },
-      { name: "Lunch", foods: ["Tuna steak", "Lemon rice", "Grilled vegetables", "Passionfruit salad"], desserts: [], note: "Fresh catch · Vegetarian plate available", Icon: Soup },
-      { name: "Dinner", foods: ["Seafood curry", "String hoppers", "Lentil dhal"], desserts: ["Coconut cream tart"], note: "Mild and spicy versions available", Icon: Utensils },
+      { name: "Breakfast", foods: ["Pittu", "Coconut sambol", "Banana pancakes", "Fresh juice"], drinks: ["Coconut water"], desserts: [], note: "Vegan options available", Icon: Coffee },
+      { name: "Lunch", foods: ["Tuna steak", "Lemon rice", "Grilled vegetables", "Passionfruit salad"], drinks: ["Passionfruit juice"], desserts: [], note: "Fresh catch · Vegetarian plate available", Icon: Soup },
+      { name: "Dinner", foods: ["Seafood curry", "String hoppers", "Lentil dhal"], drinks: ["Lime soda"], desserts: ["Coconut cream tart"], note: "Mild and spicy versions available", Icon: Utensils },
     ],
   },
 ];
@@ -74,6 +74,7 @@ type MenuGroup = {
   hotelName: string;
   mealType: string;
   foods: string[];
+  drinks: string[];
   desserts: string[];
   description: string;
 };
@@ -162,6 +163,7 @@ export default function MenuPage() {
             ...menu,
             description: menu.description || "",
             foods: menu.foods || [],
+            drinks: menu.drinks || [],
             desserts: menu.desserts || [],
           })));
           setHotelLocations(Object.fromEntries(locationByHotel));
@@ -210,12 +212,13 @@ export default function MenuPage() {
             name: menu.hotelName,
             location: hotelLocations[menu.hotelName.toLocaleLowerCase()] || "",
             description: "Browse the available recipes by meal type.",
-            meals: [] as Array<{ name: string; foods: string[]; desserts: string[]; note: string; Icon: typeof Coffee }>,
+            meals: [] as Array<{ name: string; foods: string[]; drinks?: string[]; desserts: string[]; note: string; Icon: typeof Coffee }>,
           };
           const Icon = menu.mealType === "Breakfast" ? Coffee : menu.mealType === "Dinner" ? Utensils : Soup;
           property.meals.push({
             name: menu.mealType,
             foods: menu.foods,
+            drinks: menu.drinks,
             desserts: menu.desserts,
             note: menu.description,
             Icon,
@@ -226,7 +229,7 @@ export default function MenuPage() {
           name: string;
           location: string;
           description: string;
-          meals: Array<{ name: string; foods: string[]; desserts: string[]; note: string; Icon: typeof Coffee }>;
+          meals: Array<{ name: string; foods: string[]; drinks?: string[]; desserts: string[]; note: string; Icon: typeof Coffee }>;
         }>()).values());
 
   return (
@@ -318,12 +321,13 @@ export default function MenuPage() {
                     <div className="menu-book">
                       <div className="menu-book-title"><span>MENUPILOT · {property.name.toUpperCase()}</span><h3>Today's Menu</h3><p>Carefully prepared for your stay</p></div>
                       <div className="menu-meal-list">
-                        {property.meals.map(({ name, foods, desserts, note, Icon }) => (
+                        {property.meals.map(({ name, foods, drinks, desserts, note, Icon }) => (
                           <section className="menu-meal" key={name}>
                             <div className="menu-meal-heading"><span className="menu-meal-icon"><Icon size={15} /></span><div><h4>{name}</h4><small>MENU SELECTION</small></div></div>
                             {!!foods.length && <div className="menu-recipe-category"><h5>Foods</h5><ul>{foods.map((recipe, index) => <li key={`${recipe}-${index}`}>{recipe}</li>)}</ul></div>}
+                            {!!drinks?.length && <div className="menu-recipe-category drink"><h5>Drinks</h5><ul>{drinks.map((drink, index) => <li key={`${drink}-${index}`}>{drink}</li>)}</ul></div>}
                             {!!desserts.length && <div className="menu-recipe-category dessert"><h5>Desserts</h5><ul>{desserts.map((recipe, index) => <li key={`${recipe}-${index}`}>{recipe}</li>)}</ul></div>}
-                            {!foods.length && !desserts.length && <p className="menu-no-recipes">Menu selections will be added soon.</p>}
+                            {!foods.length && !drinks?.length && !desserts.length && <p className="menu-no-recipes">Menu selections will be added soon.</p>}
                             {note && <p className="menu-meal-note">{note}</p>}
                           </section>
                         ))}

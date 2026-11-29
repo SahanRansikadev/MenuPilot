@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Booking = require("../models/Booking");
+const Drink = require("../models/Drink");
 const Food = require("../models/Food");
 const Hotel = require("../models/Hotel");
 const Ingredient = require("../models/Ingredient");
@@ -37,7 +38,7 @@ function serializeMenu(menu) {
   const recipeNames = menu.recipeNames && menu.recipeNames.length
     ? menu.recipeNames
     : menu.name ? [menu.name] : [];
-  const hasCategorizedRecipes = Boolean(menu.foods?.length || menu.desserts?.length);
+  const hasCategorizedRecipes = Boolean(menu.foods?.length || menu.drinks?.length || menu.desserts?.length);
   const foods = hasCategorizedRecipes ? menu.foods || [] : recipeNames;
   return {
     id: menu._id.toString(),
@@ -45,6 +46,7 @@ function serializeMenu(menu) {
     name: menu.name || recipeNames[0] || "",
     recipeNames,
     foods,
+    drinks: menu.drinks || [],
     desserts: menu.desserts || [],
     mealType: menu.mealType,
     description: menu.description || "",
@@ -99,6 +101,7 @@ function serializeBooking(booking) {
       ...(meal.name ? { name: meal.name } : {}),
       time: meal.time,
       foods: (meal.foods || []).map((food) => ({ id: food.foodId.toString(), name: food.name })),
+      drinks: (meal.drinks || []).map((drink) => ({ id: drink.drinkId.toString(), name: drink.name })),
       desserts: (meal.desserts || []).map((food) => ({ id: food.foodId.toString(), name: food.name })),
       ingredients: (meal.ingredients || []).map((ingredient) => ({
         id: ingredient.ingredientId.toString(),
@@ -228,6 +231,7 @@ function serializeTask(task) {
       received: Boolean(supply.received),
     })),
     foods: task.foods || [],
+    drinks: task.drinks || [],
     desserts: task.desserts || [],
     guestIngredients: task.guestIngredients || [],
     isVegetarian: Boolean(task.isVegetarian),
@@ -782,6 +786,7 @@ router.post("/kitchen/meal-tasks", async (req, res) => {
       ingredients: resolvedSupplies.map((supply) => `${supply.name} - ${supply.quantity} ${supply.unit}`),
       supplies: resolvedSupplies,
       foods: (meal.foods || []).map((food) => ({ name: food.name })),
+      drinks: (meal.drinks || []).map((drink) => ({ name: drink.name })),
       desserts: (meal.desserts || []).map((food) => ({ name: food.name })),
       guestIngredients: (meal.ingredients || []).map((ingredient) => ({ name: ingredient.name })),
       isVegetarian: booking.isVegetarian,
@@ -799,6 +804,7 @@ router.post("/kitchen/meal-tasks", async (req, res) => {
 });
 
 registerCatalogRoutes("foods", Food, "foods", ["meals.foods.foodId", "meals.desserts.foodId"]);
+registerCatalogRoutes("drinks", Drink, "drinks", "meals.drinks.drinkId");
 registerCatalogRoutes("ingredients", Ingredient, "ingredients", "meals.ingredients.ingredientId");
 
 module.exports = router;

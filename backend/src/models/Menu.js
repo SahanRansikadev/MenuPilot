@@ -6,6 +6,7 @@ const menuSchema = new mongoose.Schema(
     name: { type: String, trim: true, maxlength: 100, default: "" },
     recipeNames: { type: [{ type: String, trim: true, maxlength: 100 }], default: [] },
     foods: { type: [{ type: String, trim: true, maxlength: 100 }], default: [] },
+    drinks: { type: [{ type: String, trim: true, maxlength: 100 }], default: [] },
     desserts: { type: [{ type: String, trim: true, maxlength: 100 }], default: [] },
     mealType: {
       type: String,

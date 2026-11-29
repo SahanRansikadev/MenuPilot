@@ -39,6 +39,7 @@ function serializeTask(task) {
       received: Boolean(supply.received),
     })),
     foods: task.foods || [],
+    drinks: task.drinks || [],
     desserts: task.desserts || [],
     guestIngredients: task.guestIngredients || [],
     isVegetarian: Boolean(task.isVegetarian),

@@ -33,6 +33,7 @@ type KitchenTask = {
   ingredients: string[];
   supplies: Array<{ id: string; name: string; quantity: number; unit: string; received: boolean }>;
   foods: Array<{ name: string }>;
+  drinks: Array<{ name: string }>;
   desserts: Array<{ name: string }>;
   guestIngredients: Array<{ name: string }>;
   isVegetarian: boolean;
@@ -237,6 +238,7 @@ export default function KitchenTeamPage() {
                     <section className="kitchen-supplies">
                       <h3><Utensils size={15} /> Meal and guest preferences</h3>
                       <p><b>Foods:</b> {task.foods.map((food) => food.name).join(", ") || "Not specified"}</p>
+                      <p><b>Drinks:</b> {task.drinks.map((drink) => drink.name).join(", ") || "None"}</p>
                       <p><b>Desserts:</b> {task.desserts.map((food) => food.name).join(", ") || "None"}</p>
                       <p><b>Guest brings:</b> {task.guestIngredients.map((item) => item.name).join(", ") || "None"}</p>
                       <p><b>Diet:</b> {task.isVegetarian ? "Vegetarian" : "No vegetarian preference"} · {task.hasAllergies ? `${task.allergyCount} guest(s) with allergies` : "No reported allergies"}</p>

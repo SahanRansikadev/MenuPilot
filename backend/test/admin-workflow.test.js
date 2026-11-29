@@ -144,6 +144,7 @@ test("admins can plan supplies per booking meal without duplicating guest ingred
       type: "Dinner",
       time: "19:00",
       foods: [{ name: "Coconut curry" }],
+      drinks: [{ name: "Ceylon tea" }],
       desserts: [{ name: "Watalappan" }],
       ingredients: [{ ingredientId: guestIngredientId, name: "Guest flour" }],
     }],
@@ -216,6 +217,7 @@ test("admins can plan supplies per booking meal without duplicating guest ingred
   const taskResult = await dispatchResponse.json();
   assert.equal(taskResult.task.mealType, "Dinner");
   assert.deepEqual(taskResult.task.foods, [{ name: "Coconut curry" }]);
+  assert.deepEqual(taskResult.task.drinks, [{ name: "Ceylon tea" }]);
   assert.deepEqual(taskResult.task.desserts, [{ name: "Watalappan" }]);
   assert.deepEqual(taskResult.task.guestIngredients, [{ name: "Guest flour" }]);
   assert.equal(createdTask.supplies[0].quantity, 2);

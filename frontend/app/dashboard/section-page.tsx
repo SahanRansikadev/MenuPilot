@@ -50,6 +50,7 @@ type SavedBooking = {
     name?: string;
     time: string;
     foods: Array<{ id: string; name: string }>;
+    drinks: Array<{ id: string; name: string }>;
     desserts: Array<{ id: string; name: string }>;
     hasIngredients?: boolean;
     ingredients?: Array<{ id: string; name: string }>;
@@ -220,6 +221,7 @@ export default function DashboardSectionPage({ section }: { section: DashboardSe
                           <div key={`${meal.type}-${meal.time}`}>
                             <span><Utensils size={13} /> {meal.name || meal.type} · {meal.time}</span>
                             <small>{meal.foods.map((food) => food.name).join(", ")}</small>
+                            {meal.drinks.length > 0 && <small>Drinks: {meal.drinks.map((drink) => drink.name).join(", ")}</small>}
                             {meal.desserts.length > 0 && <small>Dessert: {meal.desserts.map((food) => food.name).join(", ")}</small>}
                             {meal.hasIngredients && meal.ingredients && meal.ingredients.length > 0 && (
                               <small className="section-booking-ingredients">
