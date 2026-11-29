@@ -5,6 +5,7 @@ const Drink = require("../models/Drink");
 const Food = require("../models/Food");
 const Hotel = require("../models/Hotel");
 const Ingredient = require("../models/Ingredient");
+const KitchenCosting = require("../models/KitchenCosting");
 const KitchenTask = require("../models/KitchenTask");
 const Menu = require("../models/Menu");
 const Session = require("../models/Session");
@@ -289,6 +290,85 @@ function serializeTask(task) {
     status: task.status,
     createdAt: task.createdAt,
   };
+}
+
+function serializeKitchenCosting(costing) {
+  return {
+    id: costing._id.toString(),
+    hotel: { id: costing.hotelId.toString(), name: costing.hotelName },
+    user: { id: costing.userId.toString(), name: costing.guestName, email: costing.guestEmail || "" },
+    booking: {
+      id: costing.bookingId.toString(),
+      date: new Date(costing.bookingDate).toISOString().slice(0, 10),
+      guestCount: costing.guestCount,
+    },
+    meal: {
+      index: costing.mealIndex,
+      type: costing.mealType,
+      name: costing.mealName || "",
+      time: costing.mealTime,
+    },
+    allocatedAmount: costing.allocatedAmount,
+    ingredients: (costing.ingredients || []).map((item) => ({
+      id: item._id ? item._id.toString() : "",
+      name: item.name,
+      quantity: item.quantity,
+      unit: item.unit || "",
+      unitPrice: item.unitPrice,
+      total: item.total,
+    })),
+    totalCost: costing.totalCost,
+    balance: costing.balance,
+    createdAt: costing.createdAt,
+    updatedAt: costing.updatedAt,
+  };
+}
+
+function parseKitchenCostingInputs(body) {
+  const { allocatedAmount, ingredients } = body || {};
+  if (
+    !Number.isFinite(allocatedAmount) ||
+    allocatedAmount < 0 ||
+    allocatedAmount > 100000000 ||
+    !Array.isArray(ingredients) ||
+    ingredients.length === 0 ||
+    ingredients.length > 100
+  ) {
+    return { error: "Provide a valid allocated amount and at least one ingredient." };
+  }
+
+  const cleanIngredients = [];
+  for (const item of ingredients) {
+    const name = typeof item?.name === "string" ? item.name.trim().replace(/\s+/g, " ") : "";
+    const unit = typeof item?.unit === "string" ? item.unit.trim() : "";
+    if (
+      !name ||
+      name.length > 100 ||
+      !Number.isFinite(item.quantity) ||
+      item.quantity <= 0 ||
+      item.quantity > 1000000 ||
+      unit.length > 20 ||
+      !Number.isFinite(item.unitPrice) ||
+      item.unitPrice < 0 ||
+      item.unitPrice > 100000000 ||
+      item.quantity * item.unitPrice > 100000000
+    ) {
+      return { error: "Each ingredient needs a name, positive quantity, and valid unit price." };
+    }
+    cleanIngredients.push({
+      name,
+      quantity: item.quantity,
+      unit,
+      unitPrice: item.unitPrice,
+      total: item.quantity * item.unitPrice,
+    });
+  }
+
+  const totalCost = cleanIngredients.reduce((total, item) => total + item.total, 0);
+  if (!Number.isFinite(totalCost) || totalCost > 100000000) {
+    return { error: "The ingredient total cannot exceed 100,000,000." };
+  }
+  return { value: { allocatedAmount, ingredients: cleanIngredients, totalCost } };
 }
 
 router.get("/users", async (_req, res) => {
@@ -779,6 +859,119 @@ router.get("/kitchen/costing", async (_req, res) => {
   } catch (error) {
     console.error("Admin costing lookup failed:", error);
     return res.status(500).json({ error: "Unable to load kitchen costing right now." });
+  }
+});
+
+router.get("/costings", async (_req, res) => {
+  try {
+    const costings = await KitchenCosting.find()
+      .sort({ bookingDate: -1, createdAt: -1 })
+      .limit(1000)
+      .lean();
+    return res.json({ costings: costings.map(serializeKitchenCosting) });
+  } catch (error) {
+    console.error("Admin kitchen costing lookup failed:", error);
+    return res.status(500).json({ error: "Unable to load kitchen costings right now." });
+  }
+});
+
+router.post("/costings", async (req, res) => {
+  const { hotelId, userId, bookingId, mealIndex } = req.body || {};
+  const parsed = parseKitchenCostingInputs(req.body);
+  if (
+    !mongoose.isValidObjectId(hotelId) ||
+    !mongoose.isValidObjectId(userId) ||
+    !mongoose.isValidObjectId(bookingId) ||
+    !Number.isInteger(mealIndex) ||
+    mealIndex < 0 ||
+    parsed.error
+  ) {
+    return res.status(400).json({ error: parsed.error || "Choose a valid hotel, guest, booking, and meal." });
+  }
+
+  try {
+    const [hotel, user, booking] = await Promise.all([
+      Hotel.findById(hotelId).select("name").lean(),
+      User.findById(userId).select("name email role").lean(),
+      Booking.findById(bookingId)
+        .select("date guestCount hotelId userId hotelName guestName guestEmail meals")
+        .lean(),
+    ]);
+    if (!hotel || !user || (user.role || "guest") !== "guest" || !booking) {
+      return res.status(400).json({ error: "Choose an existing hotel, guest, and booking." });
+    }
+    if (
+      booking.hotelId.toString() !== hotelId ||
+      booking.userId.toString() !== userId ||
+      !booking.meals[mealIndex]
+    ) {
+      return res.status(400).json({ error: "The selected meal does not belong to this guest and hotel booking." });
+    }
+    if (await KitchenCosting.exists({ bookingId, mealIndex })) {
+      return res.status(409).json({ error: "A costing already exists for this booking meal. Update the existing record instead." });
+    }
+
+    const meal = booking.meals[mealIndex];
+    const costing = await KitchenCosting.create({
+      hotelId,
+      hotelName: hotel.name,
+      userId,
+      guestName: user.name,
+      guestEmail: user.email || "",
+      bookingId,
+      bookingDate: booking.date,
+      guestCount: booking.guestCount,
+      mealIndex,
+      mealType: meal.type,
+      mealName: meal.name || "",
+      mealTime: meal.time,
+      ...parsed.value,
+      balance: parsed.value.allocatedAmount - parsed.value.totalCost,
+      createdBy: req.userId,
+    });
+    return res.status(201).json({ costing: serializeKitchenCosting(costing) });
+  } catch (error) {
+    if (error && typeof error === "object" && error.code === 11000) {
+      return res.status(409).json({ error: "A costing already exists for this booking meal. Update the existing record instead." });
+    }
+    console.error("Admin kitchen costing creation failed:", error);
+    return res.status(500).json({ error: "Unable to save this kitchen costing right now." });
+  }
+});
+
+router.put("/costings/:id", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ error: "Choose a valid kitchen costing." });
+  }
+  const parsed = parseKitchenCostingInputs(req.body);
+  if (parsed.error) return res.status(400).json({ error: parsed.error });
+
+  try {
+    const costing = await KitchenCosting.findById(req.params.id);
+    if (!costing) return res.status(404).json({ error: "Kitchen costing not found." });
+    costing.allocatedAmount = parsed.value.allocatedAmount;
+    costing.ingredients = parsed.value.ingredients;
+    costing.totalCost = parsed.value.totalCost;
+    costing.balance = parsed.value.allocatedAmount - parsed.value.totalCost;
+    await costing.save();
+    return res.json({ costing: serializeKitchenCosting(costing) });
+  } catch (error) {
+    console.error("Admin kitchen costing update failed:", error);
+    return res.status(500).json({ error: "Unable to update this kitchen costing right now." });
+  }
+});
+
+router.delete("/costings/:id", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ error: "Choose a valid kitchen costing." });
+  }
+  try {
+    const costing = await KitchenCosting.findByIdAndDelete(req.params.id);
+    if (!costing) return res.status(404).json({ error: "Kitchen costing not found." });
+    return res.json({ message: "Kitchen costing deleted." });
+  } catch (error) {
+    console.error("Admin kitchen costing deletion failed:", error);
+    return res.status(500).json({ error: "Unable to delete this kitchen costing right now." });
   }
 });
 

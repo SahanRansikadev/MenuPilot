@@ -83,6 +83,7 @@ type FoodSearchCategory = "food" | "drink" | "dessert";
 type SavedBooking = {
   id: string;
   date: string;
+  status: string;
   hotel: HotelBranch;
   guestCount: number;
   childrenCount: number;
@@ -104,6 +105,17 @@ type SavedBooking = {
   notes: string;
 };
 
+type CalendarBooking = {
+  id: string;
+  date: string;
+  hotel: HotelBranch;
+  meals: Array<{ type: string; name?: string; time: string }>;
+};
+
+function dateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 export default function GuestDashboard() {
   const router = useRouter();
   const pathname = usePathname();
@@ -113,6 +125,10 @@ export default function GuestDashboard() {
   const [authError, setAuthError] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const [myBookings, setMyBookings] = useState<SavedBooking[]>([]);
+  const [calendarBookings, setCalendarBookings] = useState<CalendarBooking[]>([]);
+  const [unavailableMealTypes, setUnavailableMealTypes] = useState<string[] | null>(null);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [visibleMonth, setVisibleMonth] = useState(() => {
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), 1);
@@ -192,6 +208,45 @@ export default function GuestDashboard() {
   }, [router]);
 
   useEffect(() => {
+    if (!user) return;
+    let active = true;
+
+    async function loadMyBookings() {
+      try {
+        const [ownResponse, calendarResponse] = await Promise.all([
+          fetch(`${API_BASE_URL}/bookings`, { credentials: "include" }),
+          fetch(`${API_BASE_URL}/bookings/calendar`, { credentials: "include" }),
+        ]);
+        const [ownResult, calendarResult]: [
+          { bookings?: SavedBooking[]; error?: string },
+          { bookings?: CalendarBooking[]; error?: string },
+        ] = await Promise.all([ownResponse.json(), calendarResponse.json()]);
+        if (ownResponse.status === 401 || calendarResponse.status === 401) {
+          router.replace("/");
+          return;
+        }
+        if (!ownResponse.ok || !ownResult.bookings) {
+          throw new Error(ownResult.error || "Unable to load your booking calendar.");
+        }
+        if (!calendarResponse.ok || !calendarResult.bookings) {
+          throw new Error(calendarResult.error || "Unable to load branch booking availability.");
+        }
+        if (active) {
+          setMyBookings(ownResult.bookings);
+          setCalendarBookings(calendarResult.bookings);
+        }
+      } catch (error) {
+        if (active) setAuthError(error instanceof Error ? error.message : "Unable to load your booking calendar.");
+      }
+    }
+
+    void loadMyBookings();
+    return () => {
+      active = false;
+    };
+  }, [router, user]);
+
+  useEffect(() => {
     let active = true;
 
     async function loadHotels() {
@@ -221,6 +276,52 @@ export default function GuestDashboard() {
       active = false;
     };
   }, [authLoading, router]);
+
+  useEffect(() => {
+    if (!plannerOpen || plannerStep !== "meals" || !selectedHotelId) {
+      setUnavailableMealTypes(null);
+      setAvailabilityLoading(false);
+      return;
+    }
+
+    let active = true;
+    const params = new URLSearchParams({
+      date: dateKey(selectedDate),
+      hotelId: selectedHotelId,
+    });
+    if (editingBookingId) params.set("excludeBookingId", editingBookingId);
+    setUnavailableMealTypes(null);
+    setAvailabilityLoading(true);
+    setPlannerError("");
+
+    async function checkMealAvailability() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/bookings/availability?${params.toString()}`, {
+          credentials: "include",
+        });
+        const result: { bookedMealTypes?: string[]; error?: string } = await response.json();
+        if (response.status === 401) {
+          router.replace("/");
+          return;
+        }
+        if (!response.ok || !result.bookedMealTypes) {
+          throw new Error(result.error || "Unable to check meal availability.");
+        }
+        if (active) setUnavailableMealTypes(result.bookedMealTypes);
+      } catch (error) {
+        if (active) {
+          setPlannerError(error instanceof Error ? error.message : "Unable to check meal availability.");
+        }
+      } finally {
+        if (active) setAvailabilityLoading(false);
+      }
+    }
+
+    void checkMealAvailability();
+    return () => {
+      active = false;
+    };
+  }, [editingBookingId, plannerOpen, plannerStep, router, selectedDate, selectedHotelId]);
 
   useEffect(() => {
     if (authLoading || !hotelsLoaded || editingBookingId) return;
@@ -446,6 +547,12 @@ export default function GuestDashboard() {
     setPlannerOpen(true);
   }
 
+  function handleCalendarDateClick(date: Date) {
+    setSelectedDate(date);
+    const hasBooking = calendarBookings.some((booking) => booking.date === dateKey(date));
+    if (!hasBooking) openPlannerForDate(date);
+  }
+
   function handleGuestDetailsNext(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPlannerError("");
@@ -464,6 +571,12 @@ export default function GuestDashboard() {
 
   function toggleMealOption(option: string) {
     const removing = selectedMeals.includes(option);
+    if (
+      !removing &&
+      (availabilityLoading || unavailableMealTypes === null || unavailableMealTypes.includes(option))
+    ) {
+      return;
+    }
     setSelectedMeals((current) =>
       removing
         ? current.filter((meal) => meal !== option)
@@ -856,6 +969,14 @@ export default function GuestDashboard() {
     event.preventDefault();
     setPlannerError("");
 
+    if (availabilityLoading || unavailableMealTypes === null) {
+      setPlannerError("Wait until meal availability has been checked for this branch.");
+      return;
+    }
+    if (selectedMeals.some((meal) => unavailableMealTypes.includes(meal))) {
+      setPlannerError("Remove meal types that are already booked for this hotel branch and date.");
+      return;
+    }
     if (selectedMeals.length === 0) {
       setPlannerError("Select at least one meal type to continue.");
       return;
@@ -941,7 +1062,21 @@ export default function GuestDashboard() {
         throw new Error(result.error || "Unable to confirm this booking.");
       }
 
-      setSavedBooking(result.booking);
+      const confirmedBooking = result.booking;
+      setSavedBooking(confirmedBooking);
+      setMyBookings((current) => [
+        ...current.filter((booking) => booking.id !== confirmedBooking.id),
+        confirmedBooking,
+      ].sort((left, right) => left.date.localeCompare(right.date)));
+      setCalendarBookings((current) => [
+        ...current.filter((booking) => booking.id !== confirmedBooking.id),
+        {
+          id: confirmedBooking.id,
+          date: confirmedBooking.date,
+          hotel: confirmedBooking.hotel,
+          meals: confirmedBooking.meals,
+        },
+      ].sort((left, right) => left.date.localeCompare(right.date)));
       setPlannerStep("complete");
     } catch (error) {
       setPlannerError(error instanceof Error ? error.message : "Unable to confirm this booking.");
@@ -966,6 +1101,27 @@ export default function GuestDashboard() {
     ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
   ];
   const today = new Date();
+  const selectedDateKey = dateKey(selectedDate);
+  const selectedDateCalendarBookings = calendarBookings.filter(
+    (booking) => booking.date === selectedDateKey,
+  );
+  const selectedDateMealTypesByHotel = new Map<string, Set<string>>();
+  selectedDateCalendarBookings.forEach((booking) => {
+    const key = `${booking.hotel.id || booking.hotel.name}|${booking.hotel.location || ""}`;
+    const mealTypes = selectedDateMealTypesByHotel.get(key) || new Set<string>();
+    booking.meals.forEach((meal) => mealTypes.add(meal.type));
+    selectedDateMealTypesByHotel.set(key, mealTypes);
+  });
+  const selectedDateIsFull = [...selectedDateMealTypesByHotel.values()].some(
+    (types) => ["Breakfast", "Lunch", "Dinner"].every((type) => types.has(type)),
+  );
+  const selectedDateMeals = Array.from(
+    new Map(
+      selectedDateCalendarBookings.flatMap((booking) =>
+        booking.meals.map((meal) => [`${meal.type}|${meal.time}|${meal.name || meal.type}`, meal]),
+      ),
+    ).values(),
+  );
   const sameDate = (left: Date, right: Date) =>
     left.getFullYear() === right.getFullYear() &&
     left.getMonth() === right.getMonth() &&
@@ -1242,14 +1398,29 @@ export default function GuestDashboard() {
                     const date = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), day);
                     const isSelected = sameDate(date, selectedDate);
                     const isToday = sameDate(date, today);
+                    const dateBookings = calendarBookings.filter(
+                      (booking) => booking.date === dateKey(date),
+                    );
+                    const hasBooking = dateBookings.length > 0;
+                    const mealTypesByHotel = new Map<string, Set<string>>();
+                    dateBookings.forEach((booking) => {
+                      const key = `${booking.hotel.id || booking.hotel.name}|${booking.hotel.location || ""}`;
+                      const mealTypes = mealTypesByHotel.get(key) || new Set<string>();
+                      booking.meals.forEach((meal) => mealTypes.add(meal.type));
+                      mealTypesByHotel.set(key, mealTypes);
+                    });
+                    const isFullBooking = [...mealTypesByHotel.values()].some(
+                      (types) => ["Breakfast", "Lunch", "Dinner"].every((type) => types.has(type)),
+                    );
+                    const isPartialBooking = hasBooking && !isFullBooking;
                     return (
                       <button
-                        className={`overview-calendar-day${isSelected ? " is-selected" : ""}${isToday ? " is-today" : ""}`}
+                        className={`overview-calendar-day${hasBooking ? " has-booking" : ""}${isPartialBooking ? " is-partial" : ""}${isFullBooking ? " is-full" : ""}${isSelected ? " is-selected" : ""}${isToday ? " is-today" : ""}`}
                         key={day}
                         type="button"
                         aria-pressed={isSelected}
-                        aria-label={new Intl.DateTimeFormat("en", { dateStyle: "full" }).format(date)}
-                        onClick={() => openPlannerForDate(date)}
+                        aria-label={`${new Intl.DateTimeFormat("en", { dateStyle: "full" }).format(date)}${hasBooking ? ", booked" : ""}`}
+                        onClick={() => handleCalendarDateClick(date)}
                       >
                         {day}
                       </button>
@@ -1259,6 +1430,38 @@ export default function GuestDashboard() {
                 <p className="overview-calendar-selected">
                   Selected date <b>{new Intl.DateTimeFormat("en", { dateStyle: "long" }).format(selectedDate)}</b>
                 </p>
+                {selectedDateCalendarBookings.length > 0 && (
+                  <div className={`overview-calendar-bookings${selectedDateIsFull ? " is-full" : " is-partial"}`}>
+                    <b>{selectedDateIsFull ? "All main meals booked" : "Booked meals"}</b>
+                    {selectedDateMeals.map((meal, index) => (
+                        <span className="overview-calendar-meal" key={`${meal.type}-${meal.time}-${index}`}>
+                          <span>
+                            <b>{meal.name || meal.type}</b>
+                            {(() => {
+                              const booking = selectedDateCalendarBookings.find((item) =>
+                                item.meals.some((itemMeal) =>
+                                  itemMeal.type === meal.type &&
+                                  itemMeal.time === meal.time &&
+                                  (itemMeal.name || itemMeal.type) === (meal.name || meal.type),
+                                ),
+                              );
+                              return booking ? (
+                                <small className="overview-calendar-hotel">
+                                  {booking.hotel.name}{booking.hotel.location ? ` · ${booking.hotel.location}` : ""}
+                                </small>
+                              ) : null;
+                            })()}
+                          </span>
+                          <small>{meal.time}</small>
+                        </span>
+                    ))}
+                    {!selectedDateIsFull && (
+                      <button type="button" className="admin-secondary-button overview-calendar-book-now" onClick={() => openPlannerForDate(selectedDate)}>
+                        Book now
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </section>
             <div className="section-page-grid overview-meal-content">
@@ -1393,16 +1596,24 @@ export default function GuestDashboard() {
                   <h3>Which meals should we plan?</h3>
                   <p>Select the meal types you need for this date.</p>
                 </div>
+                {availabilityLoading && <p className="planner-availability-note" role="status">Checking meal availability for this hotel branch...</p>}
+                {!availabilityLoading && unavailableMealTypes && unavailableMealTypes.length > 0 && (
+                  <p className="planner-availability-note" role="status">
+                    Already booked for this branch: {unavailableMealTypes.join(", ")}. Choose another meal type.
+                  </p>
+                )}
                 <div className="planner-meal-options">
-                  {mealOptions.map((option) => (
-                    <div className={`planner-meal-option${selectedMeals.includes(option) ? " is-selected" : ""}`} key={option}>
+                  {mealOptions.filter((option) => !unavailableMealTypes?.includes(option)).map((option) => (
+                    <div className={`planner-meal-option${selectedMeals.includes(option) ? " is-selected" : ""}${unavailableMealTypes?.includes(option) ? " is-unavailable" : ""}`} key={option}>
                       <label className="planner-meal-choice">
                         <input
                           type="checkbox"
                           checked={selectedMeals.includes(option)}
+                          disabled={availabilityLoading || unavailableMealTypes === null || unavailableMealTypes.includes(option)}
                           onChange={() => toggleMealOption(option)}
                         />
                         <span>{option}</span>
+                        {unavailableMealTypes?.includes(option) && <small className="planner-meal-unavailable">Already booked</small>}
                       </label>
                       {selectedMeals.includes(option) && (
                         <label className="planner-meal-time">
@@ -1439,7 +1650,7 @@ export default function GuestDashboard() {
                 <div className="planner-drawer-actions">
                   <button type="button" className="planner-secondary-button" onClick={() => setPlannerOpen(false)} disabled={addingFoodForMeal !== null}>Cancel</button>
                   <button type="button" className="planner-back-button" onClick={() => { setPlannerError(""); setPlannerStep("guest-details"); }}>Back</button>
-                  <button type="submit" className="planner-primary-button">Next <ChevronRight size={16} /></button>
+                  <button type="submit" className="planner-primary-button" disabled={availabilityLoading || unavailableMealTypes === null}>Next <ChevronRight size={16} /></button>
                 </div>
               </form>
             )}

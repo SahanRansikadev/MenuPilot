@@ -10,6 +10,7 @@ const User = require("../models/User");
 const requireAuth = require("../middleware/require-auth");
 const requireRole = require("../middleware/require-role");
 const parseBookingPayload = require("../utils/booking-validation");
+const isValidDate = require("../utils/date-validation");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -144,6 +145,79 @@ async function cancelOpenTasks(bookingId) {
   );
 }
 
+async function findUnavailableMealTypes(date, hotelId, excludeBookingId) {
+  const query = {
+    date: new Date(`${date}T00:00:00.000Z`),
+    hotelId,
+    status: { $ne: "cancelled" },
+    "meals.type": { $in: ["Breakfast", "Lunch", "Tea time", "Dinner", "Barbecue", "Other"] },
+  };
+  if (excludeBookingId) query._id = { $ne: excludeBookingId };
+
+  const bookings = await Booking.find(query).select("meals.type").lean();
+  return [...new Set(bookings.flatMap((booking) => booking.meals.map((meal) => meal.type)))];
+}
+
+router.get("/availability", async (req, res) => {
+  const { date, hotelId, excludeBookingId } = req.query;
+  if (
+    !isValidDate(date) ||
+    !mongoose.isValidObjectId(hotelId) ||
+    (excludeBookingId !== undefined && !mongoose.isValidObjectId(excludeBookingId))
+  ) {
+    return res.status(400).json({ error: "Choose a valid date and hotel branch." });
+  }
+
+  try {
+    const hotelExists = await Hotel.exists({ _id: hotelId });
+    if (!hotelExists) return res.status(404).json({ error: "Hotel branch not found." });
+
+    if (excludeBookingId) {
+      const editableBooking = await Booking.exists({ _id: excludeBookingId, userId: req.userId });
+      if (!editableBooking) return res.status(404).json({ error: "Booking not found." });
+    }
+
+    const bookedMealTypes = await findUnavailableMealTypes(date, hotelId, excludeBookingId);
+    return res.json({ bookedMealTypes });
+  } catch (error) {
+    console.error("Booking availability lookup failed:", error);
+    return res.status(500).json({ error: "Unable to check meal availability right now." });
+  }
+});
+
+router.get("/calendar", async (_req, res) => {
+  try {
+    const bookings = await Booking.find({ status: { $ne: "cancelled" } })
+      .select("date hotelName hotelLocation hotelId meals.type meals.name meals.time")
+      .populate({ path: "hotelId", select: "name location" })
+      .sort({ date: 1 })
+      .lean();
+
+    return res.json({
+      bookings: bookings.map((booking) => {
+        const hotel = booking.hotelId && booking.hotelId.name ? booking.hotelId : null;
+        return {
+          id: booking._id.toString(),
+          date: new Date(booking.date).toISOString().slice(0, 10),
+          hotel: {
+            id: hotel ? hotel._id.toString() : booking.hotelId ? booking.hotelId.toString() : "",
+            name: hotel ? hotel.name : booking.hotelName || "Hotel branch",
+            location: hotel ? hotel.location : booking.hotelLocation || "",
+          },
+          meals: (booking.meals || []).map((meal) => ({
+            type: meal.type,
+            name: meal.name || meal.type,
+            time: meal.time,
+          })),
+        };
+      }),
+    });
+  } catch (error) {
+    console.error("Guest booking calendar lookup failed:", error);
+    return res.status(500).json({ error: "Unable to load the booking calendar right now." });
+  }
+});
+
 router.get("/", async (req, res) => {
   try {
     const bookings = await Booking.find({ userId: req.userId }).sort({ date: 1, createdAt: -1 }).lean();
@@ -175,6 +249,15 @@ router.post("/", async (req, res) => {
   try {
     const resolved = await buildBookingFields(parsed.value);
     if (resolved.error) return res.status(400).json({ error: resolved.error });
+    const bookedMealTypes = await findUnavailableMealTypes(parsed.value.date, parsed.value.hotelId);
+    const conflicts = parsed.value.meals
+      .filter((meal) => bookedMealTypes.includes(meal.type))
+      .map((meal) => meal.type);
+    if (conflicts.length) {
+      return res.status(409).json({
+        error: `These meal types are already booked for this hotel branch and date: ${conflicts.join(", ")}.`,
+      });
+    }
     const user = await User.findById(req.userId).select("name email").lean();
     if (!user) return res.status(401).json({ error: "Account not found. Please sign in again." });
     const booking = await Booking.create({
@@ -202,6 +285,19 @@ router.put("/:id", async (req, res) => {
     if (!booking) return res.status(404).json({ error: "Booking not found." });
     const resolved = await buildBookingFields(parsed.value);
     if (resolved.error) return res.status(400).json({ error: resolved.error });
+    const bookedMealTypes = await findUnavailableMealTypes(
+      parsed.value.date,
+      parsed.value.hotelId,
+      booking._id,
+    );
+    const conflicts = parsed.value.meals
+      .filter((meal) => bookedMealTypes.includes(meal.type))
+      .map((meal) => meal.type);
+    if (conflicts.length) {
+      return res.status(409).json({
+        error: `These meal types are already booked for this hotel branch and date: ${conflicts.join(", ")}.`,
+      });
+    }
     const user = await User.findById(req.userId).select("name email").lean();
     if (!user) return res.status(401).json({ error: "Account not found. Please sign in again." });
     Object.assign(booking, resolved.value, {

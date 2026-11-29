@@ -1,19 +1,11 @@
+const isValidDate = require("./date-validation");
+
 const mealTypes = new Set(["Breakfast", "Lunch", "Tea time", "Dinner", "Barbecue", "Other"]);
 const objectIdPattern = /^[a-f\d]{24}$/i;
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 function isIntegerInRange(value, minimum, maximum = 1000) {
   return Number.isInteger(value) && value >= minimum && value <= maximum;
-}
-
-function isValidDate(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 function parseBookingPayload(payload) {
