@@ -78,6 +78,15 @@ type HotelBranch = {
   location: string;
 };
 
+type HotelMenu = {
+  hotelName: string;
+  mealType: string;
+  foods: string[];
+  drinks: string[];
+  desserts: string[];
+  description: string;
+};
+
 type FoodSearchCategory = "food" | "drink" | "dessert";
 
 type SavedBooking = {
@@ -141,6 +150,12 @@ export default function GuestDashboard() {
   const [editingBookingId, setEditingBookingId] = useState<string | null>(null);
   const [guestDateForm, setGuestDateForm] = useState(initialGuestDateForm);
   const [selectedMeals, setSelectedMeals] = useState<string[]>([]);
+  const [hotelMenus, setHotelMenus] = useState<HotelMenu[]>([]);
+  const [menuChoices, setMenuChoices] = useState<Record<string, "default" | "custom">>({});
+  const [customizeDefaultMenu, setCustomizeDefaultMenu] = useState<Record<string, boolean>>({});
+  const [menuLoading, setMenuLoading] = useState(false);
+  const [menuError, setMenuError] = useState("");
+  const [loadingDefaultMenuFor, setLoadingDefaultMenuFor] = useState("");
   const [selectedMealTimes, setSelectedMealTimes] = useState<Record<string, string>>({});
   const [otherMealName, setOtherMealName] = useState("");
   const [plannerError, setPlannerError] = useState("");
@@ -324,6 +339,37 @@ export default function GuestDashboard() {
   }, [editingBookingId, plannerOpen, plannerStep, router, selectedDate, selectedHotelId]);
 
   useEffect(() => {
+    if (!plannerOpen || plannerStep !== "foods") return;
+    let active = true;
+    setMenuLoading(true);
+    setMenuError("");
+
+    async function loadHotelMenus() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/menus`, { credentials: "include" });
+        const result: { menus?: HotelMenu[]; error?: string } = await response.json();
+        if (response.status === 401) {
+          router.replace("/");
+          return;
+        }
+        if (!response.ok || !result.menus) {
+          throw new Error(result.error || "Unable to load the hotel's default menus.");
+        }
+        if (active) setHotelMenus(result.menus);
+      } catch (error) {
+        if (active) setMenuError(error instanceof Error ? error.message : "Unable to load the hotel's default menus.");
+      } finally {
+        if (active) setMenuLoading(false);
+      }
+    }
+
+    void loadHotelMenus();
+    return () => {
+      active = false;
+    };
+  }, [plannerOpen, plannerStep, router]);
+
+  useEffect(() => {
     if (authLoading || !hotelsLoaded || editingBookingId) return;
     const bookingId = new URLSearchParams(window.location.search).get("editBooking");
     if (!bookingId) return;
@@ -356,6 +402,8 @@ export default function GuestDashboard() {
           guideCount: String(booking.guideCount),
         });
         setSelectedMeals(booking.meals.map((meal) => meal.type));
+        setMenuChoices(Object.fromEntries(booking.meals.map((meal) => [meal.type, "custom"])));
+        setCustomizeDefaultMenu({});
         setSelectedMealTimes(Object.fromEntries(booking.meals.map((meal) => [meal.type, meal.time])));
         setOtherMealName(booking.meals.find((meal) => meal.type === "Other")?.name || "");
         setFoodsByMeal(Object.fromEntries(booking.meals.map((meal) => [meal.type, meal.foods])));
@@ -517,6 +565,10 @@ export default function GuestDashboard() {
     setSelectedDate(date);
     setGuestDateForm(initialGuestDateForm);
     setSelectedMeals([]);
+    setMenuChoices({});
+    setCustomizeDefaultMenu({});
+    setHotelMenus([]);
+    setMenuError("");
     setSelectedMealTimes({});
     setOtherMealName("");
     setFoodQueries({});
@@ -584,6 +636,16 @@ export default function GuestDashboard() {
     );
     setPlannerError("");
     if (removing) {
+      setMenuChoices((current) => {
+        const next = { ...current };
+        delete next[option];
+        return next;
+      });
+      setCustomizeDefaultMenu((current) => {
+        const next = { ...current };
+        delete next[option];
+        return next;
+      });
       setSelectedMealTimes((current) => {
         const next = { ...current };
         delete next[option];
@@ -700,6 +762,100 @@ export default function GuestDashboard() {
     setActiveFoodSearchMeal(null);
     setFoodQueries((current) => ({ ...current, [searchKey]: "" }));
     setFoodSearchErrors((current) => ({ ...current, [searchKey]: "" }));
+  }
+
+  function getDefaultMenu(meal: string) {
+    const hotel = branchHotels.find((item) => item.id === selectedHotelId);
+    if (!hotel) return undefined;
+    return hotelMenus.find(
+      (item) =>
+        item.hotelName.trim().toLocaleLowerCase() === hotel.name.trim().toLocaleLowerCase() &&
+        item.mealType === meal,
+    );
+  }
+
+  async function resolveDefaultMenuItems(
+    resource: "foods" | "drinks",
+    names: string[],
+  ): Promise<CatalogFood[]> {
+    const uniqueNames = [...new Set(names.map((name) => name.trim()).filter(Boolean))];
+    return Promise.all(uniqueNames.map(async (name) => {
+      const search = async () => {
+        const response = await fetch(
+          `${API_BASE_URL}/${resource}?search=${encodeURIComponent(name)}`,
+          { credentials: "include" },
+        );
+        const result: { foods?: CatalogFood[]; drinks?: CatalogFood[]; error?: string } = await response.json();
+        const entries = resource === "foods" ? result.foods : result.drinks;
+        if (response.status === 401) {
+          router.replace("/");
+          throw new Error("Please sign in again to continue.");
+        }
+        if (!response.ok || !entries) throw new Error(result.error || `Unable to load ${resource}.`);
+        return entries.find((entry) => entry.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase());
+      };
+
+      const existing = await search();
+      if (existing) return existing;
+
+      const response = await fetch(`${API_BASE_URL}/${resource}`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const result: { food?: CatalogFood; drink?: CatalogFood; error?: string } = await response.json();
+      if (response.status === 401) {
+        router.replace("/");
+        throw new Error("Please sign in again to continue.");
+      }
+      const created = resource === "foods" ? result.food : result.drink;
+      if (response.ok && created) return created;
+      if (response.status === 409) {
+        const duplicate = await search();
+        if (duplicate) return duplicate;
+      }
+      throw new Error(result.error || `Unable to add "${name}" to the shared catalog.`);
+    }));
+  }
+
+  async function chooseMealMenu(meal: string, choice: "default" | "custom") {
+    setMenuError("");
+    if (choice === "custom") {
+      setMenuChoices((current) => ({ ...current, [meal]: "custom" }));
+      setCustomizeDefaultMenu((current) => ({ ...current, [meal]: false }));
+      setFoodsByMeal((current) => ({ ...current, [meal]: [] }));
+      setDrinksByMeal((current) => ({ ...current, [meal]: [] }));
+      setDessertsByMeal((current) => ({ ...current, [meal]: [] }));
+      return;
+    }
+
+    const menu = getDefaultMenu(meal);
+    if (!menu) {
+      setMenuError(`No default ${meal} menu is available for this hotel branch. Choose customize instead.`);
+      return;
+    }
+
+    setLoadingDefaultMenuFor(meal);
+    try {
+      const [foods, drinks, desserts] = await Promise.all([
+        resolveDefaultMenuItems("foods", menu.foods),
+        resolveDefaultMenuItems("drinks", menu.drinks),
+        resolveDefaultMenuItems("foods", menu.desserts),
+      ]);
+      if (foods.length === 0) {
+        throw new Error(`The default ${meal} menu does not contain any foods. Choose customize instead.`);
+      }
+      setFoodsByMeal((current) => ({ ...current, [meal]: foods }));
+      setDrinksByMeal((current) => ({ ...current, [meal]: drinks }));
+      setDessertsByMeal((current) => ({ ...current, [meal]: desserts }));
+      setMenuChoices((current) => ({ ...current, [meal]: "default" }));
+      setCustomizeDefaultMenu((current) => ({ ...current, [meal]: false }));
+    } catch (error) {
+      setMenuError(error instanceof Error ? error.message : `Unable to load the default ${meal} menu.`);
+    } finally {
+      setLoadingDefaultMenuFor("");
+    }
   }
 
   async function addNewFoodForMeal(meal: string, category: FoodSearchCategory = "food") {
@@ -1000,6 +1156,10 @@ export default function GuestDashboard() {
     event.preventDefault();
     setPlannerError("");
 
+    if (selectedMeals.some((meal) => !menuChoices[meal])) {
+      setPlannerError("Choose the hotel default menu or customize each selected meal.");
+      return;
+    }
     if (selectedMeals.some((meal) => (foodsByMeal[meal] || []).length === 0)) {
       setPlannerError("Choose at least one food for every selected meal.");
       return;
@@ -1668,6 +1828,10 @@ export default function GuestDashboard() {
                     const selectedFoods = foodsByMeal[meal] || [];
                     const selectedDrinks = drinksByMeal[meal] || [];
                     const selectedDesserts = dessertsByMeal[meal] || [];
+                    const defaultMenu = getDefaultMenu(meal);
+                    const menuChoice = menuChoices[meal];
+                    const canEditMenu = menuChoice === "custom" ||
+                      (menuChoice === "default" && customizeDefaultMenu[meal] === true);
 
                     return (
                       <section className="planner-food-card" key={meal}>
@@ -1675,12 +1839,64 @@ export default function GuestDashboard() {
                           <h4>{meal === "Other" ? otherMealName : meal}</h4>
                           <span>{selectedMealTimes[meal]}</span>
                         </div>
+                        <fieldset className="planner-menu-choice">
+                          <legend>Choose the {meal === "Other" ? otherMealName : meal} menu</legend>
+                          <label>
+                            <input
+                              type="radio"
+                              name={`menuChoice-${meal}`}
+                              checked={menuChoice === "default"}
+                              disabled={!defaultMenu || menuLoading || loadingDefaultMenuFor === meal}
+                              onChange={() => void chooseMealMenu(meal, "default")}
+                            />
+                            Use hotel default menu
+                          </label>
+                          <label>
+                            <input
+                              type="radio"
+                              name={`menuChoice-${meal}`}
+                              checked={menuChoice === "custom"}
+                              disabled={loadingDefaultMenuFor === meal}
+                              onChange={() => void chooseMealMenu(meal, "custom")}
+                            />
+                            Customize this meal
+                          </label>
+                          {!defaultMenu && !menuLoading && (
+                            <small>No default menu is available for this meal at this hotel.</small>
+                          )}
+                          {menuLoading && <small>Loading hotel menus...</small>}
+                          {loadingDefaultMenuFor === meal && <small>Loading menu items...</small>}
+                        </fieldset>
+                        {menuChoice === "default" && (
+                          <fieldset className="planner-menu-customization">
+                            <legend>Would you like to add or remove any menu items?</legend>
+                            <label>
+                              <input
+                                type="radio"
+                                name={`customizeDefault-${meal}`}
+                                checked={customizeDefaultMenu[meal] === false}
+                                onChange={() => setCustomizeDefaultMenu((current) => ({ ...current, [meal]: false }))}
+                              />
+                              No, use the menu as is
+                            </label>
+                            <label>
+                              <input
+                                type="radio"
+                                name={`customizeDefault-${meal}`}
+                                checked={customizeDefaultMenu[meal] === true}
+                                onChange={() => setCustomizeDefaultMenu((current) => ({ ...current, [meal]: true }))}
+                              />
+                              Yes, add or remove items
+                            </label>
+                          </fieldset>
+                        )}
+                        {menuError && <p className="planner-form-error" role="alert">{menuError}</p>}
                         {selectedFoods.length > 0 && (
                           <div className="planner-selected-foods">
                             {selectedFoods.map((food) => (
                               <span className="planner-food-chip" key={food.id}>
                                 {food.name}
-                                <button
+                                {canEditMenu && <button
                                   type="button"
                                   aria-label={`Remove ${food.name} from ${meal}`}
                                   onClick={() => setFoodsByMeal((current) => ({
@@ -1689,12 +1905,12 @@ export default function GuestDashboard() {
                                   }))}
                                 >
                                   <X size={12} />
-                                </button>
+                                </button>}
                               </span>
                             ))}
                           </div>
                         )}
-                        {renderFoodSearch(meal, "food")}
+                        {canEditMenu && renderFoodSearch(meal, "food")}
                         <div className="planner-dessert-heading">
                           <b>Drinks</b><span>Optional</span>
                         </div>
@@ -1704,7 +1920,7 @@ export default function GuestDashboard() {
                             {selectedDrinks.map((drink) => (
                               <span className="planner-food-chip" key={drink.id}>
                                 {drink.name}
-                                <button
+                                {canEditMenu && <button
                                   type="button"
                                   aria-label={`Remove ${drink.name} from ${meal} drinks`}
                                   onClick={() => setDrinksByMeal((current) => ({
@@ -1713,19 +1929,19 @@ export default function GuestDashboard() {
                                   }))}
                                 >
                                   <X size={12} />
-                                </button>
+                                </button>}
                               </span>
                             ))}
                           </div>
                         )}
-                        {renderFoodSearch(meal, "drink")}
+                        {canEditMenu && renderFoodSearch(meal, "drink")}
                         {selectedDesserts.length > 0 && (
                           <div className="planner-selected-foods planner-selected-desserts">
                             <span className="planner-dessert-caption">Selected desserts</span>
                             {selectedDesserts.map((food) => (
                               <span className="planner-food-chip" key={food.id}>
                                 {food.name}
-                                <button
+                                {canEditMenu && <button
                                   type="button"
                                   aria-label={`Remove ${food.name} from ${meal} desserts`}
                                   onClick={() => setDessertsByMeal((current) => ({
@@ -1734,7 +1950,7 @@ export default function GuestDashboard() {
                                   }))}
                                 >
                                   <X size={12} />
-                                </button>
+                                </button>}
                               </span>
                             ))}
                           </div>
@@ -1742,7 +1958,7 @@ export default function GuestDashboard() {
                         <div className="planner-dessert-heading">
                           <b>Desserts</b><span>Optional</span>
                         </div>
-                        {renderFoodSearch(meal, "dessert")}
+                        {canEditMenu && renderFoodSearch(meal, "dessert")}
                         {renderIngredientSection(meal)}
                       </section>
                     );

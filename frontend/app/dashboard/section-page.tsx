@@ -77,9 +77,58 @@ export default function DashboardSectionPage({ section }: { section: DashboardSe
   const [bookingsLoading, setBookingsLoading] = useState(section === "bookings");
   const [bookingError, setBookingError] = useState("");
   const [deletingBookingId, setDeletingBookingId] = useState("");
+  const [postponeBookingId, setPostponeBookingId] = useState("");
+  const [postponeDate, setPostponeDate] = useState("");
+  const [postponeBusy, setPostponeBusy] = useState(false);
+  const [postponeError, setPostponeError] = useState("");
   const pathname = usePathname();
   const router = useRouter();
   const page = pageDetails[section];
+
+  function openPostpone(booking: SavedBooking) {
+    setPostponeBookingId(booking.id);
+    setPostponeDate(booking.date);
+    setPostponeError("");
+  }
+
+  async function submitPostpone(booking: SavedBooking) {
+    if (!postponeDate) {
+      setPostponeError("Choose a new booking date.");
+      return;
+    }
+    setPostponeBusy(true);
+    setPostponeError("");
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/bookings/${encodeURIComponent(booking.id)}/postpone`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ date: postponeDate }),
+        },
+      );
+      const result: { booking?: SavedBooking; error?: string } = await response.json();
+      if (response.status === 401) {
+        router.replace("/");
+        return;
+      }
+      if (!response.ok || !result.booking) {
+        throw new Error(result.error || "Unable to postpone this booking.");
+      }
+      setBookings((current) =>
+        current
+          .map((item) => item.id === booking.id ? result.booking as SavedBooking : item)
+          .sort((left, right) => left.date.localeCompare(right.date)),
+      );
+      setPostponeBookingId("");
+      setPostponeDate("");
+    } catch (error) {
+      setPostponeError(error instanceof Error ? error.message : "Unable to postpone this booking.");
+    } finally {
+      setPostponeBusy(false);
+    }
+  }
 
   async function deleteBooking(booking: SavedBooking) {
     if (!window.confirm(`Delete the booking for ${formatBookingDate(booking.date)} at ${booking.hotel.name}?`)) return;
@@ -237,6 +286,13 @@ export default function DashboardSectionPage({ section }: { section: DashboardSe
                     </div>
                     <span className={`admin-status ${booking.status || "pending"}`}>{booking.status || "pending"}</span>
                     <div className="section-booking-actions">
+                      <button
+                        type="button"
+                        className="planner-secondary-button"
+                        onClick={() => openPostpone(booking)}
+                      >
+                        Postpone date
+                      </button>
                       <Link className="planner-back-button" href={`/dashboard?editBooking=${encodeURIComponent(booking.id)}`}>
                         Edit
                       </Link>
@@ -253,6 +309,50 @@ export default function DashboardSectionPage({ section }: { section: DashboardSe
                 ))}
               </div>
             </section>
+          )}
+
+          {postponeBookingId && (
+            <div className="postpone-modal-backdrop" role="presentation" onMouseDown={(event) => {
+              if (event.target === event.currentTarget && !postponeBusy) setPostponeBookingId("");
+            }}>
+              <section className="postpone-modal" role="dialog" aria-modal="true" aria-labelledby="postpone-title">
+                <div className="postpone-modal-heading">
+                  <div>
+                    <h2 id="postpone-title">Postpone booking date</h2>
+                    <p>Choose a new date for this booking.</p>
+                  </div>
+                  <button type="button" aria-label="Close postpone date" onClick={() => setPostponeBookingId("")} disabled={postponeBusy}><X size={18} /></button>
+                </div>
+                {postponeError && <p className="postpone-modal-error" role="alert">{postponeError}</p>}
+                <label>
+                  New booking date
+                  <input
+                    type="date"
+                    value={postponeDate}
+                    min={(() => {
+                      const today = new Date();
+                      return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+                    })()}
+                    onChange={(event) => setPostponeDate(event.target.value)}
+                    disabled={postponeBusy}
+                  />
+                </label>
+                <div className="postpone-modal-actions">
+                  <button type="button" className="planner-secondary-button" onClick={() => setPostponeBookingId("")} disabled={postponeBusy}>Cancel</button>
+                  <button
+                    type="button"
+                    className="planner-primary-button"
+                    disabled={postponeBusy}
+                    onClick={() => {
+                      const booking = bookings.find((item) => item.id === postponeBookingId);
+                      if (booking) void submitPostpone(booking);
+                    }}
+                  >
+                    {postponeBusy ? "Saving..." : "Save new date"}
+                  </button>
+                </div>
+              </section>
+            </div>
           )}
 
           <footer className="dashboard-footer"><span>© 2026 MenuPilot Guest Portal</span><span>Made for memorable moments <span className="footer-heart">♥</span></span></footer>

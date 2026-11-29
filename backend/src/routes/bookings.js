@@ -273,6 +273,50 @@ router.post("/", async (req, res) => {
   }
 });
 
+router.patch("/:id/postpone", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ error: "Choose a valid booking." });
+  }
+  const date = req.body?.date;
+  if (!isValidDate(date)) {
+    return res.status(400).json({ error: "Choose a valid new booking date." });
+  }
+
+  try {
+    const booking = await Booking.findOne({ _id: req.params.id, userId: req.userId });
+    if (!booking) return res.status(404).json({ error: "Booking not found." });
+
+    const today = new Date();
+    const todayKey = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, "0")}-${String(today.getUTCDate()).padStart(2, "0")}`;
+    if (date < todayKey) {
+      return res.status(400).json({ error: "The new booking date cannot be in the past." });
+    }
+
+    if (date === new Date(booking.date).toISOString().slice(0, 10)) {
+      return res.status(400).json({ error: "Choose a date different from the current booking date." });
+    }
+
+    const bookedMealTypes = await findUnavailableMealTypes(date, booking.hotelId, booking._id);
+    const conflicts = (booking.meals || [])
+      .map((meal) => meal.type)
+      .filter((mealType, index, types) => types.indexOf(mealType) === index)
+      .filter((mealType) => bookedMealTypes.includes(mealType));
+    if (conflicts.length) {
+      return res.status(409).json({
+        error: `These meal types are already booked for this hotel branch and date: ${conflicts.join(", ")}.`,
+      });
+    }
+
+    booking.date = new Date(`${date}T00:00:00.000Z`);
+    booking.status = "pending";
+    await booking.save();
+    return res.json({ booking: serializeBooking(booking) });
+  } catch (error) {
+    console.error("Booking postponement failed:", error);
+    return res.status(500).json({ error: "Unable to postpone this booking right now." });
+  }
+});
+
 router.put("/:id", async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) {
     return res.status(400).json({ error: "Choose a valid booking." });
