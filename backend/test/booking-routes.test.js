@@ -85,6 +85,12 @@ test("authenticated guests can save a booking and retrieve only their own bookin
     return savedBooking;
   };
   Booking.find = (query) => {
+    if (query.date && query.hotelId) {
+      return {
+        select() { return this; },
+        lean: async () => [],
+      };
+    }
     queriedUserId = query.userId;
     return {
       sort() { return this; },

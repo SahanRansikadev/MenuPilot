@@ -1,5 +1,6 @@
 const express = require("express");
 const mongoose = require("mongoose");
+const Booking = require("../models/Booking");
 const KitchenTask = require("../models/KitchenTask");
 const requireAuth = require("../middleware/require-auth");
 const requireRole = require("../middleware/require-role");
@@ -69,6 +70,39 @@ router.get("/tasks", async (req, res) => {
   } catch (error) {
     console.error("Kitchen task lookup failed:", error);
     return res.status(500).json({ error: "Unable to load your kitchen tasks right now." });
+  }
+});
+
+router.get("/calendar", async (_req, res) => {
+  try {
+    const bookings = await Booking.find({ status: { $ne: "cancelled" } })
+      .select("date guestCount hotelName hotelLocation hotelId meals.type meals.name meals.time")
+      .populate({ path: "hotelId", select: "name location" })
+      .sort({ date: 1 })
+      .limit(1000)
+      .lean();
+    return res.json({
+      bookings: bookings.map((booking) => {
+        const hotel = booking.hotelId && booking.hotelId.name ? booking.hotelId : null;
+        return {
+          id: booking._id.toString(),
+          date: new Date(booking.date).toISOString().slice(0, 10),
+          hotel: {
+            name: hotel ? hotel.name : booking.hotelName || "—",
+            location: hotel ? hotel.location : booking.hotelLocation || "",
+          },
+          guestCount: booking.guestCount,
+          meals: (booking.meals || []).map((meal) => ({
+            type: meal.type,
+            name: meal.name || "",
+            time: meal.time,
+          })),
+        };
+      }),
+    });
+  } catch (error) {
+    console.error("Kitchen booking calendar lookup failed:", error);
+    return res.status(500).json({ error: "Unable to load the booking calendar right now." });
   }
 });
 

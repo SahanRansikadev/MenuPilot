@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { API_BASE_URL } from "../../../lib/api";
+import BookingCalendar from "../../components/booking-calendar";
 
 type KitchenTask = {
   id: string;
@@ -67,6 +68,14 @@ type GuestFeedback = {
   liked: boolean;
 };
 
+type CalendarBooking = {
+  id: string;
+  date: string;
+  hotel: { name: string; location?: string };
+  guestCount: number;
+  meals: Array<{ type: string; name?: string; time: string }>;
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
@@ -100,6 +109,7 @@ export default function KitchenTeamPage() {
   const [member, setMember] = useState<KitchenMember | null>(null);
   const [tasks, setTasks] = useState<KitchenTask[]>([]);
   const [feedback, setFeedback] = useState<GuestFeedback[]>([]);
+  const [calendarBookings, setCalendarBookings] = useState<CalendarBooking[]>([]);
   const [supplyDrafts, setSupplyDrafts] = useState<Record<string, SupplyDraft>>({});
   const [loading, setLoading] = useState(true);
   const [busyTaskId, setBusyTaskId] = useState("");
@@ -111,14 +121,16 @@ export default function KitchenTeamPage() {
   async function loadTasks() {
     setPageError("");
     try {
-      const [account, taskResult, feedbackResult] = await Promise.all([
+      const [account, taskResult, feedbackResult, calendarResult] = await Promise.all([
         request<{ user: KitchenMember }>("/auth/me"),
         request<{ tasks: KitchenTask[] }>("/kitchen/tasks"),
         request<{ feedback: GuestFeedback[] }>("/feedback"),
+        request<{ bookings: CalendarBooking[] }>("/kitchen/calendar"),
       ]);
       setMember(account.user);
       setTasks(taskResult.tasks);
       setFeedback(feedbackResult.feedback);
+      setCalendarBookings(calendarResult.bookings);
       setSupplyDrafts(Object.fromEntries(taskResult.tasks.map((task) => [
         task.id,
         {
@@ -281,6 +293,7 @@ export default function KitchenTeamPage() {
           <section className="dashboard-welcome"><div><div className="dashboard-eyebrow"><i /> KITCHEN PREPARATION</div><h1>Assigned tasks</h1><p>Recipes, ingredient supplies and booking details from your administrator.</p></div><span className="booking-total">{activeCount} active tasks</span></section>
           {pageError && <p className="dashboard-auth-error" role="alert">{pageError}</p>}
           {message && <p className="admin-success-message" role="status">{message}</p>}
+          {!loading && <BookingCalendar bookings={calendarBookings} heading="Booking calendar" />}
           {loading ? <div className="admin-empty-state">Loading your tasks...</div> : (
             <section className="kitchen-task-grid">
               {tasks.map((task) => {

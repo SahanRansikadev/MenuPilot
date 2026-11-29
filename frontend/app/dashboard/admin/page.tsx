@@ -31,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { API_BASE_URL } from "../../../lib/api";
+import BookingCalendar from "../../components/booking-calendar";
 import KitchenCostingManagement from "./costing-management";
 
 type AdminRole = "admin" | "kitchenTeam" | "guest";
@@ -811,6 +812,7 @@ export default function AdminDashboardPage() {
                     ))}
                     {!tasks.length && <p className="admin-empty-state">No kitchen tasks sent yet.</p>}
                   </section>
+                  <BookingCalendar bookings={bookings} heading="Booking calendar" showGuestNames />
                 </section>
               )}
 
