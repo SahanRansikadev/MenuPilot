@@ -6,5 +6,5 @@ export const metadata: Metadata = {
   description: "Plan beautiful menus, coordinate kitchens and manage unforgettable events with MenuPilot."
 };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}<ChatWidget /></body></html>;
+  return <html lang="en" data-scroll-behavior="smooth"><body>{children}<ChatWidget /></body></html>;
 }

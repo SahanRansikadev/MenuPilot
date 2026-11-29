@@ -57,9 +57,17 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   }, [pathname, router]);
 
   if (!authorized) {
+    if (accessError) {
+      return (
+        <main className="dashboard-access-state" role="alert">
+          {accessError}
+        </main>
+      );
+    }
+
     return (
-      <main className="dashboard-access-state" role={accessError ? "alert" : "status"}>
-        {accessError || "Checking your account access..."}
+      <main className="dashboard-access-state" role="status" aria-label="Loading page">
+        <span className="dashboard-loading-spinner" aria-hidden="true" />
       </main>
     );
   }
