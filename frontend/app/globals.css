@@ -101,6 +101,12 @@ html::-webkit-scrollbar{width:10px}
 .planner-availability-note{margin:14px 0 0;padding:9px;border-radius:5px;background:#fff8df;color:#92722d;font-size:10px}
 .planner-meal-option.is-unavailable{background:#f5f6f8;color:#9aa3ad}
 .planner-meal-unavailable{margin-left:auto;color:#9d6d2f;font-size:8px}
+.planner-menu-choice,.planner-menu-customization{display:grid;gap:8px;margin:12px 0;padding:11px;border:1px solid #e3e9f0;border-radius:6px;background:#fbfcfe}
+.planner-menu-choice legend,.planner-menu-customization legend{padding:0 4px;color:#53657c;font-size:9px;font-weight:700}
+.planner-menu-choice label,.planner-menu-customization label{display:flex;align-items:center;gap:7px;color:#62738a;font-size:9px;cursor:pointer}
+.planner-menu-choice input,.planner-menu-customization input{margin:0;accent-color:var(--blue)}
+.planner-menu-choice label:has(input:disabled){color:#9aa5b2;cursor:not-allowed}
+.planner-menu-choice>small{color:#8794a5;font-size:8px}
 .overview-calendar-selected{display:flex;justify-content:space-between;gap:12px;margin:16px 0 0;padding-top:13px;border-top:1px solid #edf1f5;color:#8290a1;font-size:10px}
 .overview-calendar-selected b{color:#435a74;font-size:10px}
 @media(max-width:760px){.overview-calendar-section{max-width:none}.overview-calendar-card{padding:18px}}
@@ -313,6 +319,16 @@ html::-webkit-scrollbar-thumb{background:var(--blue);border:2px solid #edf1f7;bo
 @media(max-width:600px){.chat-widget{right:16px;bottom:16px}.chat-launcher{width:62px;height:62px}.chat-panel{bottom:74px;height:min(500px,calc(100dvh - 100px))}}
 .section-booking-actions{display:flex;align-items:center;gap:7px;flex:none}
 .section-booking-actions .planner-back-button,.section-booking-actions .planner-secondary-button{min-height:32px;padding:0 10px;font-size:9px}
+.postpone-modal-backdrop{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:20px;background:#10254070}
+.postpone-modal{width:min(420px,100%);padding:22px;border-radius:9px;background:#fff;box-shadow:0 20px 60px #10254035}
+.postpone-modal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:18px}
+.postpone-modal-heading h2{margin:0;color:#243b58;font:800 17px Manrope,sans-serif}
+.postpone-modal-heading p{margin:5px 0 0;color:#8794a5;font-size:10px}
+.postpone-modal-heading button{width:32px;height:32px;display:grid;place-items:center;border:1px solid #e3e9f0;border-radius:6px;background:#fff;color:#687b91;cursor:pointer}
+.postpone-modal>label{display:grid;gap:7px;color:#53657c;font-size:10px;font-weight:700}
+.postpone-modal>label input{height:40px;padding:0 11px;border:1px solid #dfe6ee;border-radius:5px;color:#40546c;font:500 11px 'DM Sans',sans-serif}
+.postpone-modal-error{margin:0 0 12px;padding:9px;border-radius:5px;background:#fff1f0;color:#b64d4d;font-size:10px}
+.postpone-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;padding-top:15px;border-top:1px solid #edf1f5}
 .admin-table td input:not([type=checkbox]){display:block;width:145px;max-width:100%;height:30px;margin:3px 0;padding:0 7px;border:1px solid #e3e9f0;border-radius:4px;color:#40546c;font:500 9px 'DM Sans',sans-serif}
 .admin-table td input:focus{border-color:#8daeea;outline:0;box-shadow:0 0 0 2px #2864df12}
 .admin-planned-supplies{display:grid;gap:8px;padding:10px;border:1px solid #e7edf5;border-radius:5px;background:#f8faff;color:#52657d;font-size:9px}
