@@ -126,6 +126,14 @@ type KitchenTask = {
   mealIndex: number | null;
   costingStatus: "not_submitted" | "submitted" | "confirmed" | "cancelled";
   actualTotalPrice: number | null;
+  costingHotelName: string;
+  costingIngredients: Array<{ id: string; name: string; quantity: number; unit: string; unitPrice: number; total: number }>;
+  otherExpenses: Array<{ id: string; name: string; quantity: number | null; amount: number }>;
+  ingredientCostTotal: number;
+  otherExpenseTotal: number;
+  itemizedCostTotal: number;
+  costVariance: number | null;
+  costComparison: "unavailable" | "matched" | "mismatch";
   instructions: string;
   notes: string;
   kitchenNotes: string;
@@ -245,6 +253,9 @@ export default function AdminDashboardPage() {
   const [plannedSupplies, setPlannedSupplies] = useState<Array<{ id: string; name: string; quantity: string; unit: string }>>([]);
   const [editingKitchenTaskId, setEditingKitchenTaskId] = useState("");
   const [kitchenTaskDraft, setKitchenTaskDraft] = useState<KitchenTaskDraft | null>(null);
+  const [costingGuestId, setCostingGuestId] = useState("");
+  const [costingMealFilter, setCostingMealFilter] = useState("");
+  const [costingHotelId, setCostingHotelId] = useState("");
   const router = useRouter();
 
   async function loadData(showLoading = true) {
@@ -719,6 +730,19 @@ export default function AdminDashboardPage() {
 
   const kitchenUsers = users.filter((user) => user.role === "kitchenTeam");
   const initials = adminName.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "AD";
+  const costingTasks = tasks.filter((task) => task.costingStatus === "submitted" || task.costingStatus === "confirmed");
+  const costingGuests = users.filter((user) => user.role === "guest")
+    .sort((left, right) => left.name.localeCompare(right.name));
+  const costingMealOptions = [...new Set(bookings.flatMap((booking) => booking.meals.map((meal) => meal.type)))].sort();
+  const filteredCostingTasks = costingTasks.filter((task) => {
+    const booking = bookings.find((item) => item.id === task.booking.id);
+    const bookingMeal = task.mealIndex === null || task.mealIndex === undefined
+      ? null
+      : booking?.meals[task.mealIndex];
+    return (!costingMealFilter || (bookingMeal?.type || task.mealType) === costingMealFilter) &&
+      (!costingGuestId || booking?.guest.id === costingGuestId) &&
+      (!costingHotelId || booking?.hotel.id === costingHotelId);
+  });
 
   return (
     <main className="guest-dashboard admin-dashboard">
@@ -1172,21 +1196,38 @@ export default function AdminDashboardPage() {
                 </div>
               )}
               {activeTab === "costing" && (
-                <section className="admin-card">
-                  <div className="admin-card-heading"><div><h2>Kitchen costing</h2><p>Review the actual supplier total submitted by the kitchen team and confirm it.</p></div></div>
-                  <div className="admin-task-list">
-                    {tasks.filter((task) => task.costingStatus === "submitted" || task.costingStatus === "confirmed").map((task) => (
-                      <article className="admin-task-card" key={task.id}>
-                        <div className="admin-task-heading"><div><span className={`admin-status ${task.costingStatus}`}>{task.costingStatus}</span><h3>{task.recipeName}</h3><small>{task.hotelName} · {task.mealType}</small></div><ChefHat size={19} /></div>
-                        <div className="admin-task-meta"><span><b>Kitchen member</b>{task.assignedTo.name}</span><span><b>Booking</b>{formatDate(task.booking.date)} · {task.booking.guestCount} guests</span><span><b>Actual total</b>{task.actualTotalPrice ?? "—"}</span></div>
-                        <p><b>Received:</b> {task.supplies.filter((item) => item.received).map((item) => item.name).join(", ") || "None"}</p>
-                        <p><b>Missing:</b> {task.supplies.filter((item) => !item.received).map((item) => item.name).join(", ") || "None"}</p>
-                        {task.costingStatus === "submitted" && <button type="button" className="admin-primary-button" disabled={busy} onClick={() => void confirmKitchenCost(task)}><CheckCircle2 size={15} />Confirm actual cost</button>}
-                      </article>
-                    ))}
-                    {!tasks.some((task) => task.costingStatus === "submitted" || task.costingStatus === "confirmed") && <div className="admin-empty-state">No kitchen costs have been submitted yet.</div>}
-                  </div>
-                </section>
+                <div className="admin-costing-workspace">
+                  <section className="admin-card">
+                    <div className="admin-card-heading"><div><h2>Kitchen costing</h2><p>View kitchen submissions and open each task to enter and compare its costs.</p></div></div>
+                    <div className="admin-costing-filters">
+                      <label>Guest<select value={costingGuestId} onChange={(event) => setCostingGuestId(event.target.value)}><option value="">All guests</option>{costingGuests.map((guest) => <option value={guest.id} key={guest.id}>{guest.name} · {guest.email}</option>)}</select></label>
+                      <label>Booking meal type<select value={costingMealFilter} onChange={(event) => setCostingMealFilter(event.target.value)}><option value="">All meal types</option>{costingMealOptions.map((mealType) => <option value={mealType} key={mealType}>{mealType}</option>)}</select></label>
+                      <label>Hotel<select value={costingHotelId} onChange={(event) => setCostingHotelId(event.target.value)}><option value="">All hotels</option>{hotels.map((hotel) => <option value={hotel.id} key={hotel.id}>{hotel.name} · {hotel.location}</option>)}</select></label>
+                    </div>
+                    <div className="admin-task-list admin-costing-task-list">
+                      {filteredCostingTasks.map((task) => {
+                        const guest = bookings.find((booking) => booking.id === task.booking.id)?.guest;
+                        const booking = bookings.find((entry) => entry.id === task.booking.id);
+                        const bookingMeal = task.mealIndex === null || task.mealIndex === undefined
+                          ? null
+                          : booking?.meals[task.mealIndex];
+                        const bookingMealType = bookingMeal?.type || task.mealType;
+                        return (
+                          <article className="admin-task-card" key={task.id}>
+                            <div className="admin-task-heading"><div><span className={`admin-status ${task.costingStatus}`}>{task.costingStatus}</span><h3>{task.recipeName}</h3><small>{task.hotelName} · Booking meal: {bookingMealType}</small></div><ChefHat size={19} /></div>
+                            <div className="admin-task-meta"><span><b>Guest</b>{guest?.name || "Guest"} · {guest?.email || "—"}</span><span><b>Booking</b>{formatDate(task.booking.date)} · {task.booking.guestCount} guests</span><span><b>Kitchen submitted total</b>{task.actualTotalPrice ?? "—"}</span></div>
+                            <div className="admin-task-history-actions">
+                              <button type="button" className="admin-secondary-button" onClick={() => router.push(`/dashboard/admin/costing/${task.id}`)}><Eye size={14} />View task</button>
+                              {task.costingStatus === "submitted" && <button type="button" className="admin-primary-button" disabled={busy} onClick={() => void confirmKitchenCost(task)}><CheckCircle2 size={15} />Confirm kitchen total</button>}
+                            </div>
+                          </article>
+                        );
+                      })}
+                      {!filteredCostingTasks.length && <div className="admin-empty-state">No submitted kitchen tasks match these filters.</div>}
+                    </div>
+                  </section>
+                  {!costingTasks.length && <div className="admin-empty-state">Kitchen team submissions will appear here when they submit their task costs.</div>}
+                </div>
               )}
             </>
           )}
