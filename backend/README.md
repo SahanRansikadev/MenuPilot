@@ -60,6 +60,7 @@ For local smoke testing, run `npm test`, then `npm run dev` and request `http://
 - `GET /api/admin/kitchen/tasks`, `PUT /api/admin/kitchen/tasks/:id`, and `DELETE /api/admin/kitchen/tasks/:id` — admin kitchen-task history and management
 - `POST /api/admin/kitchen/meal-tasks` — assign one booking meal, its recipe, and supply list to a kitchen team member; planned quantities and units are optional, guest-provided ingredients are rejected, and missing catalog ingredients are added
 - `GET /api/admin/kitchen/costing` and `PATCH /api/admin/kitchen/tasks/:id/costing` — review and confirm the kitchen team's actual cost
+- `PUT /api/admin/kitchen/tasks/:id/cost-breakdown` — save hotel-specific ingredient and other-expense itemization and compare it with the kitchen-submitted total
 - `POST /api/admin/kitchen/tasks` — legacy menu-recipe task assignment
 - `GET /api/kitchen/tasks` and `DELETE /api/kitchen/tasks/:id` — view or delete an eligible task assigned to the kitchen-team member
 - `PATCH /api/kitchen/tasks/:id/status` — kitchen team advances an assigned task through accepted, preparing, and ready

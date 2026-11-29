@@ -204,6 +204,26 @@ function registerCatalogRoutes(resource, Model, label, bookingReference) {
 function serializeTask(task) {
   const assignedUser = task.assignedTo && task.assignedTo.name ? task.assignedTo : null;
   const booking = task.bookingId && task.bookingId.date ? task.bookingId : null;
+  const costingIngredients = (task.costingIngredients || []).map((item) => ({
+    id: item._id ? item._id.toString() : "",
+    name: item.name,
+    quantity: item.quantity,
+    unit: item.unit || "",
+    unitPrice: item.unitPrice,
+    total: item.quantity * item.unitPrice,
+  }));
+  const otherExpenses = (task.otherExpenses || []).map((item) => ({
+    id: item._id ? item._id.toString() : "",
+    name: item.name,
+    quantity: item.quantity ?? null,
+    amount: item.amount,
+  }));
+  const ingredientCostTotal = costingIngredients.reduce((total, item) => total + item.total, 0);
+  const otherExpenseTotal = otherExpenses.reduce((total, item) => total + item.amount, 0);
+  const itemizedCostTotal = ingredientCostTotal + otherExpenseTotal;
+  const costVariance = Number.isFinite(task.actualTotalPrice)
+    ? itemizedCostTotal - task.actualTotalPrice
+    : null;
   return {
     id: task._id.toString(),
     assignedTo: assignedUser
@@ -242,6 +262,14 @@ function serializeTask(task) {
     mealIndex: task.mealIndex,
     costingStatus: task.costingStatus || "not_submitted",
     actualTotalPrice: task.actualTotalPrice,
+    costingHotelName: task.costingHotelName || task.hotelName,
+    costingIngredients,
+    otherExpenses,
+    ingredientCostTotal,
+    otherExpenseTotal,
+    itemizedCostTotal,
+    costVariance,
+    costComparison: costVariance === null ? "unavailable" : Math.abs(costVariance) < 0.01 ? "matched" : "mismatch",
     instructions: task.instructions,
     notes: task.notes || "",
     kitchenNotes: task.kitchenNotes || "",
@@ -713,6 +741,91 @@ router.get("/kitchen/costing", async (_req, res) => {
   } catch (error) {
     console.error("Admin costing lookup failed:", error);
     return res.status(500).json({ error: "Unable to load kitchen costing right now." });
+  }
+});
+
+router.put("/kitchen/tasks/:id/cost-breakdown", async (req, res) => {
+  const { costingHotelName, costingIngredients, otherExpenses } = req.body || {};
+  const hotelName = typeof costingHotelName === "string" ? costingHotelName.trim().replace(/\s+/g, " ") : "";
+  if (
+    !mongoose.isValidObjectId(req.params.id) ||
+    !hotelName ||
+    hotelName.length > 100 ||
+    !Array.isArray(costingIngredients) ||
+    costingIngredients.length > 100 ||
+    !Array.isArray(otherExpenses) ||
+    otherExpenses.length > 100 ||
+    costingIngredients.length + otherExpenses.length === 0
+  ) {
+    return res.status(400).json({ error: "Select a hotel and add at least one valid ingredient or other expense." });
+  }
+
+  const cleanIngredients = [];
+  for (const item of costingIngredients) {
+    const name = typeof item?.name === "string" ? item.name.trim().replace(/\s+/g, " ") : "";
+    const unit = typeof item?.unit === "string" ? item.unit.trim() : "";
+    if (
+      !name ||
+      name.length > 100 ||
+      !Number.isFinite(item.quantity) ||
+      item.quantity <= 0 ||
+      item.quantity > 1000000 ||
+      unit.length > 20 ||
+      !Number.isFinite(item.unitPrice) ||
+      item.unitPrice < 0 ||
+      item.unitPrice > 100000000 ||
+      item.quantity * item.unitPrice > 100000000
+    ) {
+      return res.status(400).json({ error: "Each ingredient needs a name, positive quantity, and valid unit price." });
+    }
+    cleanIngredients.push({ name, quantity: item.quantity, unit, unitPrice: item.unitPrice });
+  }
+
+  const cleanOtherExpenses = [];
+  for (const item of otherExpenses) {
+    const name = typeof item?.name === "string" ? item.name.trim().replace(/\s+/g, " ") : "";
+    if (
+      !name ||
+      name.length > 100 ||
+      !Number.isFinite(item.amount) ||
+      item.amount < 0 ||
+      item.amount > 100000000 ||
+      (item.quantity !== null && item.quantity !== undefined &&
+        (!Number.isFinite(item.quantity) || item.quantity <= 0 || item.quantity > 1000000))
+    ) {
+      return res.status(400).json({ error: "Each other expense needs a name, valid amount, and optional positive quantity." });
+    }
+    cleanOtherExpenses.push({
+      name,
+      amount: item.amount,
+      quantity: item.quantity ?? null,
+    });
+  }
+
+  const itemizedTotal = cleanIngredients.reduce(
+    (total, item) => total + item.quantity * item.unitPrice,
+    0,
+  ) + cleanOtherExpenses.reduce((total, item) => total + item.amount, 0);
+  if (!Number.isFinite(itemizedTotal) || itemizedTotal > 100000000) {
+    return res.status(400).json({ error: "The itemized cost total cannot exceed 100,000,000." });
+  }
+
+  try {
+    const task = await KitchenTask.findById(req.params.id);
+    if (!task) return res.status(404).json({ error: "Kitchen task not found." });
+    const hotelExists = await Hotel.exists({ name: hotelName });
+    if (!hotelExists) return res.status(400).json({ error: "Choose an existing hotel for this cost breakdown." });
+    if (!["submitted", "confirmed"].includes(task.costingStatus) || !Number.isFinite(task.actualTotalPrice)) {
+      return res.status(409).json({ error: "Wait for the kitchen team to submit its total before adding this cost breakdown." });
+    }
+    task.costingHotelName = hotelName;
+    task.costingIngredients = cleanIngredients;
+    task.otherExpenses = cleanOtherExpenses;
+    await task.save();
+    return res.json({ task: serializeTask(task) });
+  } catch (error) {
+    console.error("Admin cost breakdown update failed:", error);
+    return res.status(500).json({ error: "Unable to save this cost breakdown right now." });
   }
 });
 

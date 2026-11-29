@@ -323,3 +323,62 @@ test("admins can edit and delete kitchen task history", async (t) => {
   assert.equal(deleteResponse.status, 200);
   assert.equal(deleted, true);
 });
+
+test("admins can save an itemized cost breakdown and compare it with the kitchen total", async (t) => {
+  const originals = {
+    sessionFindOne: Session.findOne,
+    userFindById: User.findById,
+    hotelExists: Hotel.exists,
+    kitchenTaskFindById: KitchenTask.findById,
+  };
+  const adminId = new mongoose.Types.ObjectId();
+  const taskId = new mongoose.Types.ObjectId();
+  const task = {
+    _id: taskId,
+    assignedTo: new mongoose.Types.ObjectId(),
+    bookingId: new mongoose.Types.ObjectId(),
+    hotelName: "Villa Serene",
+    recipeName: "Coconut curry",
+    mealType: "Dinner",
+    actualTotalPrice: 1000,
+    costingStatus: "submitted",
+    supplies: [],
+    async save() {},
+  };
+  Session.findOne = () => ({ lean: async () => ({ userId: adminId }) });
+  User.findById = (id) => queryFor({ _id: id, role: "admin" });
+  Hotel.exists = async ({ name }) => name === "Villa Serene" ? { _id: new mongoose.Types.ObjectId() } : null;
+  KitchenTask.findById = async () => task;
+  t.after(() => {
+    Session.findOne = originals.sessionFindOne;
+    User.findById = originals.userFindById;
+    Hotel.exists = originals.hotelExists;
+    KitchenTask.findById = originals.kitchenTaskFindById;
+  });
+
+  const server = app.listen(0);
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const address = server.address();
+  assert.notEqual(address, null);
+  assert.equal(typeof address, "object");
+  const response = await fetch(`http://127.0.0.1:${address.port}/api/admin/kitchen/tasks/${taskId}/cost-breakdown`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Cookie: "menupilot_session=admin-cost-breakdown-session",
+    },
+    body: JSON.stringify({
+      costingHotelName: "Villa Serene",
+      costingIngredients: [{ name: "Rice", quantity: 2, unit: "kg", unitPrice: 100 }],
+      otherExpenses: [{ name: "Transport", quantity: null, amount: 50 }],
+    }),
+  });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.task.ingredientCostTotal, 200);
+  assert.equal(result.task.otherExpenseTotal, 50);
+  assert.equal(result.task.itemizedCostTotal, 250);
+  assert.equal(result.task.costVariance, -750);
+  assert.equal(result.task.costComparison, "mismatch");
+});
