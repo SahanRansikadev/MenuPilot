@@ -61,6 +61,7 @@ For local smoke testing, run `npm test`, then `npm run dev` and request `http://
 - `GET /api/admin/kitchen/tasks/:id` — admin detail view for a kitchen task, including its guest and actual booking meal type
 - `POST /api/admin/kitchen/meal-tasks` — assign one booking meal, its recipe, and supply list to a kitchen team member; planned quantities and units are optional, guest-provided ingredients are rejected, and missing catalog ingredients are added
 - `GET /api/admin/kitchen/costing` and `PATCH /api/admin/kitchen/tasks/:id/costing` — review and confirm the kitchen team's actual cost
+- `GET`/`POST /api/admin/costings` and `PUT`/`DELETE /api/admin/costings/:id` — create and manage admin-entered ingredient costings for a guest's booked meal; each booking meal has one costing, with allocated amount, calculated ingredient total, and remaining balance
 - `PUT`/`DELETE /api/admin/kitchen/tasks/:id/cost-breakdown` — save or delete admin ingredient and other-expense entries, optionally compare the ingredient total with manual ingredient spend, and compare the itemized total with the kitchen submission (without deleting the task)
 - `POST /api/admin/kitchen/tasks` — legacy menu-recipe task assignment
 - `GET /api/kitchen/tasks` — kitchen-team member's assigned tasks

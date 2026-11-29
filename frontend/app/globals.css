@@ -409,6 +409,32 @@ html::-webkit-scrollbar-thumb{background:var(--blue);border:2px solid #edf1f7;bo
 .admin-recipe-name-list>span button{display:grid;place-items:center;padding:0;border:0;background:transparent;color:#7a8ea9;cursor:pointer}
 .admin-recipe-name-list>small{color:#9aa5b2;font-size:8px}
 .admin-menu-recipe-list{display:grid;gap:5px;margin:9px 0 0;padding-left:17px;color:#51657e;font-size:9px}
+.admin-costing-management{display:grid;gap:14px}
+.admin-costing-meal-form{display:grid;gap:12px;padding:14px;border:1px solid #e7edf5;border-radius:6px;background:#fbfcfe}
+.admin-costing-allocation{display:grid;max-width:320px;gap:6px;color:#586b83;font-size:9px;font-weight:700}
+.admin-costing-allocation input,.admin-costing-search input{width:100%;height:36px;padding:0 9px;border:1px solid #e3e9f0;border-radius:5px;background:#fff;color:#40546c;font:500 9px 'DM Sans',sans-serif}
+.admin-costing-ingredient-list{display:grid;gap:8px}
+.admin-costing-ingredient-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#40546c;font-size:9px}
+.admin-costing-ingredient-heading span{color:#96a1af;font-size:8px}
+.admin-costing-ingredient-line{display:grid;grid-template-columns:minmax(120px,1.5fr) minmax(75px,.7fr) minmax(75px,.7fr) minmax(85px,.8fr) minmax(90px,.8fr) 31px;align-items:center;gap:6px}
+.admin-costing-ingredient-line input{width:100%;min-width:0;height:34px;padding:0 7px;border:1px solid #e3e9f0;border-radius:5px;background:#fff;color:#40546c;font:500 9px 'DM Sans',sans-serif}
+.admin-costing-ingredient-line input:focus,.admin-costing-allocation input:focus,.admin-costing-search input:focus{border-color:#8daeea;outline:0;box-shadow:0 0 0 3px #2864df12}
+.admin-costing-form-actions,.admin-costing-export-actions,.admin-costing-row-actions{display:flex;align-items:center;gap:8px}
+.admin-costing-table-filters{margin-top:16px}
+.admin-costing-search{display:grid;gap:6px;color:#586b83;font-size:9px;font-weight:700}
+.admin-costing-records .admin-table{min-width:900px}
+.admin-costing-email{display:block;margin-top:3px;color:#8e9aaa;font-size:8px}
+.admin-costing-positive{color:#398760!important;font-weight:700}
+.admin-costing-negative{color:#b85f59!important;font-weight:700}
+.admin-costing-row-actions{gap:4px}
+.admin-costing-row-actions .admin-icon-button{width:29px;height:29px}
+.admin-costing-modal-backdrop{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:#10254088}
+.admin-costing-modal{display:grid;gap:16px;width:min(760px,100%);max-height:85vh;overflow:auto;padding:22px;border:1px solid #e9edf3;border-radius:8px;background:#fff;box-shadow:0 25px 70px #10254038}
+.admin-costing-modal .admin-card-heading{align-items:flex-start}
+.admin-costing-modal .admin-card-heading h2{margin:0;color:#223a58;font:800 14px Manrope,sans-serif}
+.admin-submitted-tasks{display:grid;gap:12px}
+@media(max-width:760px){.admin-costing-ingredient-line{grid-template-columns:minmax(0,1.5fr) minmax(70px,.8fr) minmax(75px,.9fr) 31px}.admin-costing-ingredient-line input:nth-child(3){grid-column:1}.admin-costing-ingredient-line input:nth-child(4){grid-column:2}.admin-costing-ingredient-line .admin-costing-line-total{grid-column:3}.admin-costing-ingredient-line button{grid-column:4;grid-row:2}.admin-costing-export-actions{flex-wrap:wrap}}
+@media(max-width:600px){.admin-costing-meal-form{padding:11px}.admin-costing-table-filters{grid-template-columns:1fr}.admin-costing-ingredient-heading{align-items:flex-start;flex-direction:column}.admin-costing-modal-backdrop{padding:10px}.admin-costing-modal{padding:15px}}
 .menu-header-logo{width:26px;height:26px;flex:none;margin:0 7px}
 .team-chat-content{max-width:1050px;width:100%}
 .team-chat-card{min-width:0;overflow:hidden;border:1px solid #e5eaf1;border-radius:9px;background:#fff;box-shadow:0 8px 26px #2037560a}

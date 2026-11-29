@@ -12,7 +12,7 @@ import {
   Building2,
   CalendarDays,
   ChefHat,
-  CheckCircle2,
+  ClipboardList,
   ChevronRight,
   CircleHelp,
   Eye,
@@ -31,9 +31,10 @@ import {
   X,
 } from "lucide-react";
 import { API_BASE_URL } from "../../../lib/api";
+import KitchenCostingManagement from "./costing-management";
 
 type AdminRole = "admin" | "kitchenTeam" | "guest";
-type AdminTab = "overview" | "users" | "bookings" | "menus" | "feedback" | "catalog" | "hotels" | "kitchen" | "costing";
+type AdminTab = "overview" | "users" | "bookings" | "menus" | "feedback" | "catalog" | "hotels" | "kitchen" | "tasks" | "costing";
 type MenuMealType = "Breakfast" | "Lunch" | "Tea time" | "Dinner" | "Barbecue" | "Other";
 type BookingStatus = "pending" | "confirmed" | "preparing" | "completed" | "cancelled";
 
@@ -171,6 +172,7 @@ const tabs: Array<{ id: AdminTab; label: string; Icon: typeof LayoutDashboard }>
   { id: "catalog", label: "Foods, drinks & ingredients", Icon: Apple },
   { id: "hotels", label: "Hotel management", Icon: Building2 },
   { id: "kitchen", label: "Kitchen team", Icon: ChefHat },
+  { id: "tasks", label: "Tasks", Icon: ClipboardList },
   { id: "costing", label: "Costing management", Icon: Save },
 ];
 
@@ -253,9 +255,6 @@ export default function AdminDashboardPage() {
   const [plannedSupplies, setPlannedSupplies] = useState<Array<{ id: string; name: string; quantity: string; unit: string }>>([]);
   const [editingKitchenTaskId, setEditingKitchenTaskId] = useState("");
   const [kitchenTaskDraft, setKitchenTaskDraft] = useState<KitchenTaskDraft | null>(null);
-  const [costingGuestId, setCostingGuestId] = useState("");
-  const [costingMealFilter, setCostingMealFilter] = useState("");
-  const [costingHotelId, setCostingHotelId] = useState("");
   const router = useRouter();
 
   async function loadData(showLoading = true) {
@@ -625,21 +624,6 @@ export default function AdminDashboardPage() {
     }
   }
 
-  async function confirmKitchenCost(task: KitchenTask) {
-    setBusy(true);
-    setPageError("");
-    setMessage("");
-    try {
-      await request(`/admin/kitchen/tasks/${task.id}/costing`, { method: "PATCH" });
-      setMessage(`Costing confirmed for ${task.recipeName}.`);
-      await loadData(false);
-    } catch (error) {
-      setPageError(error instanceof Error ? error.message : "Unable to confirm this kitchen cost.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function editKitchenTask(task: KitchenTask) {
     setEditingKitchenTaskId(task.id);
     setKitchenTaskDraft({
@@ -730,19 +714,12 @@ export default function AdminDashboardPage() {
 
   const kitchenUsers = users.filter((user) => user.role === "kitchenTeam");
   const initials = adminName.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "AD";
-  const costingTasks = tasks.filter((task) => task.costingStatus === "submitted" || task.costingStatus === "confirmed");
-  const costingGuests = users.filter((user) => user.role === "guest")
-    .sort((left, right) => left.name.localeCompare(right.name));
-  const costingMealOptions = [...new Set(bookings.flatMap((booking) => booking.meals.map((meal) => meal.type)))].sort();
-  const filteredCostingTasks = costingTasks.filter((task) => {
-    const booking = bookings.find((item) => item.id === task.booking.id);
-    const bookingMeal = task.mealIndex === null || task.mealIndex === undefined
-      ? null
-      : booking?.meals[task.mealIndex];
-    return (!costingMealFilter || (bookingMeal?.type || task.mealType) === costingMealFilter) &&
-      (!costingGuestId || booking?.guest.id === costingGuestId) &&
-      (!costingHotelId || booking?.hotel.id === costingHotelId);
-  });
+  const submittedKitchenTasks = tasks.filter((task) =>
+    task.costingStatus === "submitted" || task.costingStatus === "confirmed",
+  );
+  const activeKitchenTasks = tasks.filter((task) =>
+    task.costingStatus !== "submitted" && task.costingStatus !== "confirmed",
+  );
 
   return (
     <main className="guest-dashboard admin-dashboard">
@@ -1144,7 +1121,7 @@ export default function AdminDashboardPage() {
                   </form>
                   <section className="admin-task-list">
                     <div className="admin-card-heading"><div><h2>Kitchen task history</h2><p>Per-meal recipes and ingredient supply plans sent to your team.</p></div></div>
-                    {tasks.map((task) => (
+                    {activeKitchenTasks.map((task) => (
                       <article className="admin-task-card" key={task.id}>
                         {editingKitchenTaskId === task.id && kitchenTaskDraft ? (
                           <form className="admin-task-edit-form" onSubmit={(event) => void saveKitchenTask(task, event)}>
@@ -1190,44 +1167,41 @@ export default function AdminDashboardPage() {
                         )}
                       </article>
                     ))}
-                    {!tasks.length && <div className="admin-empty-state">No kitchen tasks yet. Send a recipe to start coordination.</div>}
+                    {!activeKitchenTasks.length && <div className="admin-empty-state">No active kitchen tasks. Submitted tasks are available in Tasks.</div>}
                   </section>
                   </div>
                 </div>
               )}
+              {activeTab === "tasks" && (
+                <section className="admin-task-list admin-submitted-tasks">
+                  <div className="admin-card-heading"><div><h2>Kitchen team submissions</h2><p>Completed task cost submissions are kept here, separate from manual cost management.</p></div><span className="booking-total">{submittedKitchenTasks.length} submissions</span></div>
+                  {submittedKitchenTasks.map((task) => {
+                    const booking = bookings.find((item) => item.id === task.booking.id);
+                    const bookingMeal = task.mealIndex === null || task.mealIndex === undefined
+                      ? null
+                      : booking?.meals[task.mealIndex];
+                    return (
+                      <article className="admin-task-card" key={task.id}>
+                        <div className="admin-task-heading"><div><span className={`admin-status ${task.costingStatus}`}>{task.costingStatus}</span><h3>{task.recipeName}</h3><small>{task.hotelName} · {bookingMeal?.type || task.mealType}</small></div><ChefHat size={19} /></div>
+                        <div className="admin-task-meta">
+                          <span><b>Guest</b>{booking?.guest.name || "Guest"} · {booking?.guest.email || "—"}</span>
+                          <span><b>Booking</b>{formatDate(task.booking.date)} · {task.booking.guestCount} guests</span>
+                          <span><b>Kitchen team member</b>{task.assignedTo.name}</span>
+                          <span><b>Submitted total</b>{task.actualTotalPrice == null ? "—" : `LKR ${task.actualTotalPrice.toFixed(2)}`}</span>
+                        </div>
+                        {task.supplies.length > 0 && <p><b>Submitted supplies:</b> {task.supplies.filter((item) => item.received).map((item) => `${item.name}${item.actualQuantity == null ? "" : ` · ${item.actualQuantity} ${item.unit}`}${item.actualPrice == null ? "" : ` · LKR ${item.actualPrice.toFixed(2)}`}`).join(", ") || "No supplies marked received"}</p>}
+                        {task.kitchenNotes && <small className="admin-task-note">Kitchen notes: {task.kitchenNotes}</small>}
+                        <div className="admin-task-history-actions">
+                          <button type="button" className="admin-secondary-button" onClick={() => router.push(`/dashboard/admin/costing/${task.id}`)}><Eye size={14} />View submission</button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                  {!submittedKitchenTasks.length && <div className="admin-empty-state">Submitted kitchen tasks will appear here.</div>}
+                </section>
+              )}
               {activeTab === "costing" && (
-                <div className="admin-costing-workspace">
-                  <section className="admin-card">
-                    <div className="admin-card-heading"><div><h2>Kitchen costing</h2><p>View kitchen submissions and open each task to enter and compare its costs.</p></div></div>
-                    <div className="admin-costing-filters">
-                      <label>Guest<select value={costingGuestId} onChange={(event) => setCostingGuestId(event.target.value)}><option value="">All guests</option>{costingGuests.map((guest) => <option value={guest.id} key={guest.id}>{guest.name} · {guest.email}</option>)}</select></label>
-                      <label>Booking meal type<select value={costingMealFilter} onChange={(event) => setCostingMealFilter(event.target.value)}><option value="">All meal types</option>{costingMealOptions.map((mealType) => <option value={mealType} key={mealType}>{mealType}</option>)}</select></label>
-                      <label>Hotel<select value={costingHotelId} onChange={(event) => setCostingHotelId(event.target.value)}><option value="">All hotels</option>{hotels.map((hotel) => <option value={hotel.id} key={hotel.id}>{hotel.name} · {hotel.location}</option>)}</select></label>
-                    </div>
-                    <div className="admin-task-list admin-costing-task-list">
-                      {filteredCostingTasks.map((task) => {
-                        const guest = bookings.find((booking) => booking.id === task.booking.id)?.guest;
-                        const booking = bookings.find((entry) => entry.id === task.booking.id);
-                        const bookingMeal = task.mealIndex === null || task.mealIndex === undefined
-                          ? null
-                          : booking?.meals[task.mealIndex];
-                        const bookingMealType = bookingMeal?.type || task.mealType;
-                        return (
-                          <article className="admin-task-card" key={task.id}>
-                            <div className="admin-task-heading"><div><span className={`admin-status ${task.costingStatus}`}>{task.costingStatus}</span><h3>{task.recipeName}</h3><small>{task.hotelName} · Booking meal: {bookingMealType}</small></div><ChefHat size={19} /></div>
-                            <div className="admin-task-meta"><span><b>Guest</b>{guest?.name || "Guest"} · {guest?.email || "—"}</span><span><b>Booking</b>{formatDate(task.booking.date)} · {task.booking.guestCount} guests</span><span><b>Kitchen submitted total</b>{task.actualTotalPrice ?? "—"}</span></div>
-                            <div className="admin-task-history-actions">
-                              <button type="button" className="admin-secondary-button" onClick={() => router.push(`/dashboard/admin/costing/${task.id}`)}><Eye size={14} />View task</button>
-                              {task.costingStatus === "submitted" && <button type="button" className="admin-primary-button" disabled={busy} onClick={() => void confirmKitchenCost(task)}><CheckCircle2 size={15} />Confirm kitchen total</button>}
-                            </div>
-                          </article>
-                        );
-                      })}
-                      {!filteredCostingTasks.length && <div className="admin-empty-state">No submitted kitchen tasks match these filters.</div>}
-                    </div>
-                  </section>
-                  {!costingTasks.length && <div className="admin-empty-state">Kitchen team submissions will appear here when they submit their task costs.</div>}
-                </div>
+                <KitchenCostingManagement hotels={hotels} users={users} bookings={bookings} />
               )}
             </>
           )}
