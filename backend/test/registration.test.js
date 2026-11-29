@@ -6,6 +6,7 @@ const mongoose = require("mongoose");
 const app = require("../src/application");
 const Session = require("../src/models/Session");
 const User = require("../src/models/User");
+const hashSessionToken = require("../src/utils/hash-session-token");
 
 test("confirms the saved user before returning registration success", async (t) => {
   const originalNodeEnv = process.env.NODE_ENV;
@@ -17,6 +18,7 @@ test("confirms the saved user before returning registration success", async (t) 
   let createdUser;
   let verifySavedUser = true;
   let sessionWrites = 0;
+  let storedSession;
 
   process.env.NODE_ENV = "production";
 
@@ -37,8 +39,9 @@ test("confirms the saved user before returning registration success", async (t) 
     },
     lean: async () => savedUser,
   });
-  Session.create = async () => {
+  Session.create = async (session) => {
     sessionWrites += 1;
+    storedSession = session;
   };
 
   t.after(() => {
@@ -71,8 +74,15 @@ test("confirms the saved user before returning registration success", async (t) 
   });
 
   assert.equal(response.status, 201);
-  assert.match(response.headers.get("set-cookie") || "", /;\s*SameSite=None/i);
-  assert.match(response.headers.get("set-cookie") || "", /;\s*Secure/i);
+  const sessionCookie = response.headers.get("set-cookie") || "";
+  assert.match(sessionCookie, /;\s*HttpOnly/i);
+  assert.match(sessionCookie, /;\s*SameSite=None/i);
+  assert.match(sessionCookie, /;\s*Secure/i);
+  assert.match(sessionCookie, /;\s*Max-Age=604800/i);
+  const sessionToken = sessionCookie.match(/menupilot_session=([^;]+)/)?.[1];
+  assert.match(sessionToken || "", /^[a-f\d]{64}$/i);
+  assert.equal(storedSession.tokenHash, hashSessionToken(sessionToken));
+  assert.notEqual(storedSession.tokenHash, sessionToken);
   assert.deepEqual((await response.json()).user, {
     id: userId.toString(),
     name: "Test User",

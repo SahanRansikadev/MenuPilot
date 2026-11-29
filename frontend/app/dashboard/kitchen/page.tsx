@@ -13,6 +13,7 @@ import {
   CircleHelp,
   ClipboardList,
   LogOut,
+  MessageCircle,
   MessageSquare,
   Menu as MenuIcon,
   ThumbsUp,
@@ -206,6 +207,7 @@ export default function KitchenTeamPage() {
         <div className="sidebar-label">WORKSPACE</div>
         <nav className="dashboard-nav" aria-label="Kitchen team">
           <Link className="active" aria-current="page" href="/dashboard/kitchen"><ClipboardList size={18} /><span>Assigned tasks</span></Link>
+          <Link href="/dashboard/chat" onClick={() => setSidebarOpen(false)}><MessageCircle size={18} /><span>Team chat</span></Link>
           <a href="#guest-feedback" onClick={() => setSidebarOpen(false)}><MessageSquare size={18} /><span>Guest feedback</span></a>
         </nav>
         <div className="sidebar-bottom">
@@ -217,7 +219,7 @@ export default function KitchenTeamPage() {
       <section className="dashboard-main">
         <header className="dashboard-topbar">
           <div className="dashboard-breadcrumb"><button className="dashboard-menu-toggle" onClick={() => setSidebarOpen(true)} aria-label="Open navigation"><MenuIcon size={20} /></button><span>Kitchen team</span><ChevronRight size={15} /><b>Assigned tasks</b></div>
-          <div className="dashboard-top-actions"><span className="dashboard-date">Preparation workspace</span><button className="dashboard-bell" aria-label="Kitchen team"><Bell size={19} /></button><div className="dashboard-account"><span className="top-avatar">{initials}</span><span className="dashboard-account-info"><b>{member?.name || "Kitchen team"}</b><small>Kitchen team</small></span></div></div>
+          <div className="dashboard-top-actions"><span className="dashboard-date">Preparation workspace</span><button className="dashboard-bell" aria-label="Kitchen team"><Bell size={19} /></button><div className="dashboard-account"><span className="top-avatar">{initials}</span><span className="dashboard-account-info"><b>{member?.name || "Kitchen team"}</b><small>Kitchen team</small></span></div><button className="dashboard-logout" onClick={signOut} disabled={signingOut} aria-label={signingOut ? "Signing out..." : "Sign out"} title={signingOut ? "Signing out..." : "Sign out"}><LogOut size={15} /><span>{signingOut ? "Signing out..." : "Sign out"}</span></button></div>
         </header>
         <div className="dashboard-content dashboard-section-content admin-content">
           <section className="dashboard-welcome"><div><div className="dashboard-eyebrow"><i /> KITCHEN PREPARATION</div><h1>Assigned tasks</h1><p>Recipes, ingredient supplies and booking details from your administrator.</p></div><span className="booking-total">{activeCount} active tasks</span></section>

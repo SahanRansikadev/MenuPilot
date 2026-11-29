@@ -31,11 +31,12 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         const role = result.user.role || "guest";
         const onAdminRoute = pathname === "/dashboard/admin" || pathname.startsWith("/dashboard/admin/");
         const onKitchenRoute = pathname === "/dashboard/kitchen" || pathname.startsWith("/dashboard/kitchen/");
+        const onChatRoute = pathname === "/dashboard/chat" || pathname.startsWith("/dashboard/chat/");
         const correctRoute = role === "admin"
-          ? onAdminRoute
+          ? onAdminRoute || onChatRoute
           : role === "kitchenTeam"
-            ? onKitchenRoute
-            : !onAdminRoute && !onKitchenRoute;
+            ? onKitchenRoute || onChatRoute
+            : !onAdminRoute && !onKitchenRoute && !onChatRoute;
 
         if (!correctRoute) {
           router.replace(role === "admin" ? "/dashboard/admin" : role === "kitchenTeam" ? "/dashboard/kitchen" : "/dashboard");

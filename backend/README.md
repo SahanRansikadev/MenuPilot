@@ -1,6 +1,6 @@
 # MenuPilot Backend
 
-Standalone Node.js/Express API for MenuPilot authentication, guest bookings, administration, menus, and kitchen tasks. MongoDB Atlas stores users and their roles, hashed session tokens, the shared food catalog, menus, bookings, and kitchen tasks.
+Standalone Node.js/Express API for MenuPilot authentication, guest bookings, administration, menus, kitchen tasks, and admin/kitchen team chat. MongoDB Atlas stores users and their roles, hashed session tokens, the shared food catalog, menus, bookings, kitchen tasks, and chat messages.
 
 ## Setup
 
@@ -64,6 +64,7 @@ For local smoke testing, run `npm test`, then `npm run dev` and request `http://
 - `GET /api/kitchen/tasks` — kitchen-team member's assigned tasks
 - `PATCH /api/kitchen/tasks/:id/status` — kitchen team advances an assigned task through accepted, preparing, and ready
 - `PATCH /api/kitchen/tasks/:id/supply` — kitchen team submits received/missing supply checks and actual supplier total
+- `GET /api/chat/messages` and `POST /api/chat/messages` — shared persisted chat for admin and kitchen-team accounts
 - `GET /api/hotels` — guest-accessible hotel branch list for booking
 - `GET /api/foods?search=...` — searches the authenticated shared food catalog
 - `POST /api/foods` — adds a food to the catalog or returns its existing match
@@ -74,4 +75,4 @@ For local smoke testing, run `npm test`, then `npm run dev` and request `http://
 - `GET /api/health` — liveness check returning `{ "success": true, "message": "MenuPilot Backend is running", "status": "OK" }`
 - Unknown routes return a JSON 404 response.
 
-Authentication responses set an HTTP-only session cookie. Passwords are hashed with bcrypt; only hashes of session tokens are stored in the database.
+Authentication uses a 256-bit random opaque session token in an HTTP-only cookie; only the token's SHA-256 hash is stored in the database, and sessions expire after seven days. Cookies use `Secure` in production and `SameSite=None` for the separately hosted frontend. State-changing browser requests are checked against the exact `FRONTEND_URL` allowlist to prevent cross-site request forgery; requests without browser origin metadata remain available for server-to-server clients. Passwords are hashed with bcrypt.

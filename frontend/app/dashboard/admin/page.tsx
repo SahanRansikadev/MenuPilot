@@ -18,6 +18,7 @@ import {
   Eye,
   LayoutDashboard,
   LogOut,
+  MessageCircle,
   MessageSquare,
   Menu as MenuIcon,
   Pencil,
@@ -647,6 +648,9 @@ export default function AdminDashboardPage() {
               <Icon size={18} /><span>{label}</span>
             </button>
           ))}
+          <Link href="/dashboard/chat" onClick={() => setSidebarOpen(false)}>
+            <MessageCircle size={18} /><span>Team chat</span>
+          </Link>
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-help"><span className="help-icon"><CircleHelp size={17} /></span><div><b>Admin console</b><small>Manage your operations.</small></div><ArrowUpRight size={16} /></div>
@@ -664,6 +668,9 @@ export default function AdminDashboardPage() {
             <span className="dashboard-date">MenuPilot administration</span>
             <button className="dashboard-bell" aria-label="Admin account"><Bell size={19} /></button>
             <div className="dashboard-account"><span className="top-avatar">{initials}</span><span className="dashboard-account-info"><b>{adminName}</b><small>Administrator</small></span></div>
+            <button className="dashboard-logout" onClick={signOut} disabled={signingOut} aria-label={signingOut ? "Signing out..." : "Sign out"} title={signingOut ? "Signing out..." : "Sign out"}>
+              <LogOut size={15} /><span>{signingOut ? "Signing out..." : "Sign out"}</span>
+            </button>
           </div>
         </header>
 

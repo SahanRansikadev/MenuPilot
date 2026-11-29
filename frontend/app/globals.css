@@ -340,3 +340,24 @@ html::-webkit-scrollbar-thumb{background:var(--blue);border:2px solid #edf1f7;bo
 .admin-recipe-name-list>small{color:#9aa5b2;font-size:8px}
 .admin-menu-recipe-list{display:grid;gap:5px;margin:9px 0 0;padding-left:17px;color:#51657e;font-size:9px}
 .menu-header-logo{width:26px;height:26px;flex:none;margin:0 7px}
+.team-chat-content{max-width:1050px;width:100%}
+.team-chat-card{min-width:0;overflow:hidden;border:1px solid #e5eaf1;border-radius:9px;background:#fff;box-shadow:0 8px 26px #2037560a}
+.team-chat-card-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:17px 19px;border-bottom:1px solid #edf0f4}
+.team-chat-card-heading h2{margin:0;color:#223a58;font:800 13px Manrope,sans-serif}
+.team-chat-card-heading p{margin:5px 0 0;color:#96a1af;font-size:9px}
+.team-chat-channel{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:12px;background:#edf8f2;color:#409a73;font-size:8px;font-weight:700;white-space:nowrap}
+.team-chat-channel i{width:6px;height:6px;border-radius:50%;background:#52b487}
+.team-chat-messages{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-height:320px;max-height:58vh;overflow-y:auto;padding:20px;background-color:#edf3fb;background-image:linear-gradient(#f5f8fce8,#f5f8fce8),url("https://res.cloudinary.com/uf1peiew/image/upload/v1795921855/Minimal_Blue_Kitchen_Doodle_Pattern.png");background-size:auto,520px auto;background-repeat:no-repeat,repeat;background-position:center,top left}
+.team-chat-messages>.admin-empty-state{align-self:center;flex:1}
+.team-chat-message{width:fit-content;max-width:min(78%,620px);padding:10px 12px;border:1px solid #e7edf5;border-radius:8px 8px 8px 2px;background:#fff;box-shadow:0 2px 6px #20375608}
+.team-chat-message.own{align-self:flex-end;border-color:#d8e5fb;border-radius:8px 8px 2px 8px;background:#eaf1ff}
+.team-chat-message-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:#8b99a9;font-size:8px}
+.team-chat-message-meta b{color:#405671;font-size:9px}
+.team-chat-message-meta>span{padding:3px 5px;border-radius:8px;background:#f1f4f8;color:#73849a;font-size:7px}
+.team-chat-message-meta time{margin-left:auto;color:#9aa5b2;font-size:7px}
+.team-chat-message p{margin:7px 0 0;color:#52667f;font-size:10px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.team-chat-form{display:flex;align-items:flex-end;gap:10px;padding:14px;border-top:1px solid #edf0f4;background:#fff}
+.team-chat-form textarea{min-width:0;min-height:42px;max-height:130px;flex:1;resize:vertical;padding:10px;border:1px solid #e3e9f0;border-radius:6px;color:#40546c;font:500 10px 'DM Sans',sans-serif;line-height:1.5;outline:0}
+.team-chat-form textarea:focus{border-color:#8daeea;box-shadow:0 0 0 3px #2864df12}
+.team-chat-form .admin-primary-button{min-height:40px}
+@media(max-width:600px){.team-chat-card-heading{align-items:flex-start;padding:15px}.team-chat-messages{min-height:300px;max-height:55vh;padding:14px;background-size:auto,420px auto}.team-chat-message{max-width:90%}.team-chat-form{align-items:stretch;flex-direction:column;padding:11px}.team-chat-form .admin-primary-button{align-self:flex-end}}

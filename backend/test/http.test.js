@@ -51,6 +51,26 @@ test("serves health checks and rejects invalid sign-up payloads", async (t) => {
   });
   assert.equal(disallowedOriginResponse.headers.get("access-control-allow-origin"), null);
 
+  const blockedOriginResponse = await fetch(`${baseUrl}/api/auth/signup`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "https://unlisted.example",
+    },
+    body: "{}",
+  });
+  assert.equal(blockedOriginResponse.status, 403);
+
+  const allowedOriginResponse = await fetch(`${baseUrl}/api/auth/signup`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "https://frontend.example",
+    },
+    body: "{}",
+  });
+  assert.equal(allowedOriginResponse.status, 400);
+
   const signUpResponse = await fetch(`${baseUrl}/api/auth/signup`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
