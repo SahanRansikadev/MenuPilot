@@ -1107,6 +1107,8 @@ export default function GuestDashboard() {
               className="dashboard-logout"
               onClick={handleSignOut}
               disabled={signingOut}
+              aria-label={signingOut ? "Signing out..." : "Sign out"}
+              title={signingOut ? "Signing out..." : "Sign out"}
             >
               <LogOut size={15} />
               <span>{signingOut ? "Signing out..." : "Sign out"}</span>
