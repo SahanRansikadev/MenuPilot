@@ -229,6 +229,8 @@ function serializeTask(task) {
       quantity: supply.quantity,
       unit: supply.unit,
       received: Boolean(supply.received),
+      actualQuantity: supply.actualQuantity ?? null,
+      actualPrice: supply.actualPrice ?? null,
     })),
     foods: task.foods || [],
     drinks: task.drinks || [],
@@ -242,6 +244,7 @@ function serializeTask(task) {
     actualTotalPrice: task.actualTotalPrice,
     instructions: task.instructions,
     notes: task.notes || "",
+    kitchenNotes: task.kitchenNotes || "",
     status: task.status,
     createdAt: task.createdAt,
   };
@@ -590,6 +593,114 @@ router.get("/kitchen/tasks", async (_req, res) => {
   }
 });
 
+router.put("/kitchen/tasks/:id", async (req, res) => {
+  const { assignedTo, recipeName, instructions = "", notes = "", supplies } = req.body || {};
+  const cleanRecipeName = typeof recipeName === "string" ? recipeName.trim() : "";
+  if (
+    !mongoose.isValidObjectId(req.params.id) ||
+    !mongoose.isValidObjectId(assignedTo) ||
+    !cleanRecipeName ||
+    cleanRecipeName.length > 100 ||
+    typeof instructions !== "string" ||
+    instructions.trim().length > 5000 ||
+    typeof notes !== "string" ||
+    notes.trim().length > 1000 ||
+    !Array.isArray(supplies) ||
+    supplies.length > 100
+  ) {
+    return res.status(400).json({ error: "Provide a valid kitchen member, recipe, instructions, notes, and supply list." });
+  }
+
+  const seenSupplyIds = new Set();
+  for (const supply of supplies) {
+    if (
+      !supply ||
+      typeof supply.id !== "string" ||
+      !mongoose.isValidObjectId(supply.id) ||
+      seenSupplyIds.has(supply.id) ||
+      (supply.quantity !== null && supply.quantity !== undefined &&
+        (!Number.isFinite(supply.quantity) || supply.quantity <= 0 || supply.quantity > 1000000)) ||
+      typeof supply.unit !== "string" ||
+      supply.unit.trim().length > 20 ||
+      ((supply.quantity === null || supply.quantity === undefined) !== !supply.unit.trim())
+    ) {
+      return res.status(400).json({ error: "Each supply needs a valid optional quantity and matching unit." });
+    }
+    seenSupplyIds.add(supply.id);
+  }
+
+  try {
+    const [task, teamMember] = await Promise.all([
+      KitchenTask.findById(req.params.id),
+      User.findById(assignedTo).select("_id role"),
+    ]);
+    if (!task) return res.status(404).json({ error: "Kitchen task not found." });
+    if (!teamMember || teamMember.role !== "kitchenTeam") {
+      return res.status(400).json({ error: "Choose an active kitchen team account." });
+    }
+    if (task.status === "ready" || task.status === "cancelled" || task.costingStatus === "confirmed") {
+      return res.status(409).json({ error: "Completed, cancelled, or confirmed kitchen tasks cannot be edited." });
+    }
+
+    const currentSupplies = new Map((task.supplies || []).map((supply) => [supply._id.toString(), supply]));
+    if (supplies.some((supply) => !currentSupplies.has(supply.id))) {
+      return res.status(400).json({ error: "One or more supplies no longer belong to this kitchen task." });
+    }
+    const normalizedNames = supplies.map((supply) =>
+      normalizeIngredientName(currentSupplies.get(supply.id).name),
+    );
+    if (new Set(normalizedNames).size !== normalizedNames.length) {
+      return res.status(400).json({ error: "Remove duplicate ingredients from the supply list." });
+    }
+
+    const reassigned = task.assignedTo.toString() !== assignedTo;
+    task.assignedTo = assignedTo;
+    task.recipeName = cleanRecipeName;
+    task.instructions = instructions.trim();
+    task.notes = notes.trim();
+    if (currentSupplies.size > 0 || supplies.length > 0) {
+      task.supplies = supplies.map((supply) => {
+        const currentSupply = currentSupplies.get(supply.id);
+        return {
+          _id: currentSupply._id,
+          ingredientId: currentSupply.ingredientId,
+          name: currentSupply.name,
+          quantity: supply.quantity ?? null,
+          unit: supply.unit.trim(),
+          received: false,
+          actualQuantity: null,
+          actualPrice: null,
+        };
+      });
+      task.ingredients = task.supplies.map((supply) =>
+        supply.quantity === null ? supply.name : `${supply.name} - ${supply.quantity} ${supply.unit}`,
+      );
+    }
+    task.actualTotalPrice = null;
+    task.costingStatus = "not_submitted";
+    if (reassigned) task.status = "sent";
+    await task.save();
+    return res.json({ task: serializeTask(task) });
+  } catch (error) {
+    console.error("Admin kitchen task update failed:", error);
+    return res.status(500).json({ error: "Unable to update this kitchen task right now." });
+  }
+});
+
+router.delete("/kitchen/tasks/:id", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ error: "Choose a valid kitchen task." });
+  }
+  try {
+    const task = await KitchenTask.findByIdAndDelete(req.params.id);
+    if (!task) return res.status(404).json({ error: "Kitchen task not found." });
+    return res.json({ message: "Kitchen task deleted." });
+  } catch (error) {
+    console.error("Admin kitchen task deletion failed:", error);
+    return res.status(500).json({ error: "Unable to delete this kitchen task right now." });
+  }
+});
+
 router.get("/kitchen/costing", async (_req, res) => {
   try {
     const tasks = await KitchenTask.find({ costingStatus: { $in: ["submitted", "confirmed"] } })
@@ -699,20 +810,19 @@ router.post("/kitchen/meal-tasks", async (req, res) => {
       typeof supply.name !== "string" ||
       !supply.name.trim() ||
       supply.name.trim().length > 100 ||
-      !Number.isFinite(supply.quantity) ||
-      supply.quantity <= 0 ||
-      supply.quantity > 1000000 ||
       typeof supply.unit !== "string" ||
-      !supply.unit.trim() ||
       supply.unit.trim().length > 20 ||
+      (supply.quantity !== null && supply.quantity !== undefined &&
+        (!Number.isFinite(supply.quantity) || supply.quantity <= 0 || supply.quantity > 1000000)) ||
+      ((supply.quantity === null || supply.quantity === undefined) !== !supply.unit.trim()) ||
       (supply.ingredientId && !mongoose.isValidObjectId(supply.ingredientId))
     ) {
-      return res.status(400).json({ error: "Each supply needs a valid ingredient name, quantity, and unit." });
+      return res.status(400).json({ error: "Each supply needs a valid name and an optional quantity with its unit." });
     }
     cleanSupplies.push({
       ingredientId: supply.ingredientId || "",
       name: supply.name.trim().replace(/\s+/g, " "),
-      quantity: supply.quantity,
+      quantity: supply.quantity ?? null,
       unit: supply.unit.trim(),
     });
   }
@@ -772,6 +882,8 @@ router.post("/kitchen/meal-tasks", async (req, res) => {
         quantity: supply.quantity,
         unit: supply.unit,
         received: false,
+        actualQuantity: null,
+        actualPrice: null,
       });
     }
 
@@ -783,7 +895,9 @@ router.post("/kitchen/meal-tasks", async (req, res) => {
       recipeName: cleanRecipeName,
       mealType: meal.name || meal.type,
       description: "",
-      ingredients: resolvedSupplies.map((supply) => `${supply.name} - ${supply.quantity} ${supply.unit}`),
+      ingredients: resolvedSupplies.map((supply) =>
+        supply.quantity === null ? supply.name : `${supply.name} - ${supply.quantity} ${supply.unit}`,
+      ),
       supplies: resolvedSupplies,
       foods: (meal.foods || []).map((food) => ({ name: food.name })),
       drinks: (meal.drinks || []).map((drink) => ({ name: drink.name })),

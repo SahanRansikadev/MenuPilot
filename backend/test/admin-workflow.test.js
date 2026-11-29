@@ -195,7 +195,7 @@ test("admins can plan supplies per booking meal without duplicating guest ingred
     "Content-Type": "application/json",
     Cookie: "menupilot_session=admin-meal-plan-session",
   };
-  const dispatch = (name) => fetch(`${baseUrl}/kitchen/meal-tasks`, {
+  const dispatch = (name, quantity = 2, unit = "kg") => fetch(`${baseUrl}/kitchen/meal-tasks`, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -204,7 +204,7 @@ test("admins can plan supplies per booking meal without duplicating guest ingred
       mealIndex: 0,
       recipeName: "Coconut curry",
       instructions: "Simmer and serve.",
-      supplies: [{ name, quantity: 2, unit: "kg" }],
+      supplies: [{ name, quantity, unit }],
     }),
   });
 
@@ -222,6 +222,11 @@ test("admins can plan supplies per booking meal without duplicating guest ingred
   assert.deepEqual(taskResult.task.guestIngredients, [{ name: "Guest flour" }]);
   assert.equal(createdTask.supplies[0].quantity, 2);
 
+  const noQuantityResponse = await dispatch("Mint leaves", null, "");
+  assert.equal(noQuantityResponse.status, 201);
+  assert.equal(createdTask.supplies[0].quantity, null);
+  assert.equal(createdTask.supplies[0].unit, "");
+
   createdTask.costingStatus = "submitted";
   createdTask.actualTotalPrice = 1750;
   const costingResponse = await fetch(`${baseUrl}/kitchen/tasks/${taskId}/costing`, {
@@ -230,4 +235,91 @@ test("admins can plan supplies per booking meal without duplicating guest ingred
   });
   assert.equal(costingResponse.status, 200);
   assert.equal((await costingResponse.json()).task.costingStatus, "confirmed");
+});
+
+test("admins can edit and delete kitchen task history", async (t) => {
+  const originals = {
+    sessionFindOne: Session.findOne,
+    userFindById: User.findById,
+    kitchenTaskFindById: KitchenTask.findById,
+    kitchenTaskFindByIdAndDelete: KitchenTask.findByIdAndDelete,
+  };
+  const adminId = new mongoose.Types.ObjectId();
+  const kitchenMemberId = new mongoose.Types.ObjectId();
+  const taskId = new mongoose.Types.ObjectId();
+  const supplyId = new mongoose.Types.ObjectId();
+  let deleted = false;
+  const task = {
+    _id: taskId,
+    assignedTo: kitchenMemberId,
+    bookingId: new mongoose.Types.ObjectId(),
+    hotelName: "Villa Serene",
+    recipeName: "Coconut curry",
+    mealType: "Dinner",
+    supplies: [{
+      _id: supplyId,
+      ingredientId: new mongoose.Types.ObjectId(),
+      name: "Rice",
+      quantity: 2,
+      unit: "kg",
+      received: true,
+      actualQuantity: 1.8,
+      actualPrice: 700,
+    }],
+    ingredients: ["Rice - 2 kg"],
+    actualTotalPrice: 950,
+    costingStatus: "submitted",
+    status: "preparing",
+    async save() {},
+  };
+  Session.findOne = () => ({ lean: async () => ({ userId: adminId }) });
+  User.findById = (id) => queryFor({
+    _id: id,
+    role: id.toString() === adminId.toString() ? "admin" : "kitchenTeam",
+  });
+  KitchenTask.findById = async () => task;
+  KitchenTask.findByIdAndDelete = async () => {
+    deleted = true;
+    return task;
+  };
+  t.after(() => {
+    Session.findOne = originals.sessionFindOne;
+    User.findById = originals.userFindById;
+    KitchenTask.findById = originals.kitchenTaskFindById;
+    KitchenTask.findByIdAndDelete = originals.kitchenTaskFindByIdAndDelete;
+  });
+
+  const server = app.listen(0);
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const address = server.address();
+  assert.notEqual(address, null);
+  assert.equal(typeof address, "object");
+  const baseUrl = `http://127.0.0.1:${address.port}/api/admin/kitchen/tasks/${taskId}`;
+  const headers = {
+    "Content-Type": "application/json",
+    Cookie: "menupilot_session=admin-task-history-session",
+  };
+  const updateResponse = await fetch(baseUrl, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({
+      assignedTo: kitchenMemberId.toString(),
+      recipeName: "Updated curry",
+      instructions: "Cook gently.",
+      notes: "Serve warm.",
+      supplies: [{ id: supplyId.toString(), quantity: null, unit: "" }],
+    }),
+  });
+  assert.equal(updateResponse.status, 200);
+  assert.equal(task.recipeName, "Updated curry");
+  assert.equal(task.supplies[0].quantity, null);
+  assert.equal(task.supplies[0].received, false);
+  assert.equal(task.supplies[0].actualQuantity, null);
+  assert.equal(task.actualTotalPrice, null);
+  assert.equal(task.costingStatus, "not_submitted");
+
+  const deleteResponse = await fetch(baseUrl, { method: "DELETE", headers });
+  assert.equal(deleteResponse.status, 200);
+  assert.equal(deleted, true);
 });

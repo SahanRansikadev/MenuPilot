@@ -17,6 +17,7 @@ import {
   MessageSquare,
   Menu as MenuIcon,
   ThumbsUp,
+  Trash2,
   Utensils,
   Users,
   X,
@@ -31,7 +32,7 @@ type KitchenTask = {
   mealType: string;
   description: string;
   ingredients: string[];
-  supplies: Array<{ id: string; name: string; quantity: number; unit: string; received: boolean }>;
+  supplies: Array<{ id: string; name: string; quantity: number | null; unit: string; received: boolean; actualQuantity: number | null; actualPrice: number | null }>;
   foods: Array<{ name: string }>;
   drinks: Array<{ name: string }>;
   desserts: Array<{ name: string }>;
@@ -44,7 +45,16 @@ type KitchenTask = {
   mealIndex: number | null;
   instructions: string;
   notes: string;
+  kitchenNotes: string;
   status: "sent" | "accepted" | "preparing" | "ready" | "cancelled";
+};
+
+type SupplyDraft = {
+  received: Record<string, boolean>;
+  actualQuantities: Record<string, string>;
+  actualPrices: Record<string, string>;
+  actualTotalPrice: string;
+  kitchenNotes: string;
 };
 
 type KitchenMember = { id: string; name: string; email: string };
@@ -90,7 +100,7 @@ export default function KitchenTeamPage() {
   const [member, setMember] = useState<KitchenMember | null>(null);
   const [tasks, setTasks] = useState<KitchenTask[]>([]);
   const [feedback, setFeedback] = useState<GuestFeedback[]>([]);
-  const [supplyDrafts, setSupplyDrafts] = useState<Record<string, { received: Record<string, boolean>; actualTotalPrice: string }>>({});
+  const [supplyDrafts, setSupplyDrafts] = useState<Record<string, SupplyDraft>>({});
   const [loading, setLoading] = useState(true);
   const [busyTaskId, setBusyTaskId] = useState("");
   const [signingOut, setSigningOut] = useState(false);
@@ -113,7 +123,16 @@ export default function KitchenTeamPage() {
         task.id,
         {
           received: Object.fromEntries(task.supplies.map((supply) => [supply.id, supply.received])),
+          actualQuantities: Object.fromEntries(task.supplies.map((supply) => [
+            supply.id,
+            supply.actualQuantity == null ? "" : String(supply.actualQuantity),
+          ])),
+          actualPrices: Object.fromEntries(task.supplies.map((supply) => [
+            supply.id,
+            supply.actualPrice == null ? "" : String(supply.actualPrice),
+          ])),
           actualTotalPrice: task.actualTotalPrice === null ? "" : String(task.actualTotalPrice),
+          kitchenNotes: task.kitchenNotes || "",
         },
       ])));
     } catch (error) {
@@ -166,17 +185,53 @@ export default function KitchenTeamPage() {
           supplies: task.supplies.map((supply) => ({
             id: supply.id,
             received: Boolean(draft.received[supply.id]),
+            actualQuantity: draft.actualQuantities[supply.id]?.trim()
+              ? Number(draft.actualQuantities[supply.id])
+              : null,
+            actualPrice: draft.actualQuantities[supply.id]?.trim() && draft.actualPrices[supply.id]?.trim()
+              ? Number(draft.actualPrices[supply.id])
+              : null,
           })),
           actualTotalPrice,
+          kitchenNotes: draft.kitchenNotes,
         }),
       });
-      setMessage(`Supply checklist and actual total submitted for "${task.recipeName}".`);
+      setMessage(`Supply checklist, kitchen notes and actual total submitted for "${task.recipeName}".`);
       await loadTasks();
     } catch (error) {
       setPageError(error instanceof Error ? error.message : "Unable to submit this supply checklist.");
     } finally {
       setBusyTaskId("");
     }
+  }
+
+  async function deleteTask(task: KitchenTask) {
+    if (!window.confirm(`Delete your kitchen task "${task.recipeName}"?`)) return;
+    setBusyTaskId(task.id);
+    setPageError("");
+    setMessage("");
+    try {
+      await request(`/kitchen/tasks/${task.id}`, { method: "DELETE" });
+      setMessage(`Kitchen task "${task.recipeName}" deleted.`);
+      await loadTasks();
+    } catch (error) {
+      setPageError(error instanceof Error ? error.message : "Unable to delete this kitchen task.");
+    } finally {
+      setBusyTaskId("");
+    }
+  }
+
+  function updateSupplyDraft(taskId: string, update: Partial<SupplyDraft>) {
+    setSupplyDrafts((current) => {
+      const currentDraft = current[taskId] || {
+        received: {},
+        actualQuantities: {},
+        actualPrices: {},
+        actualTotalPrice: "",
+        kitchenNotes: "",
+      };
+      return { ...current, [taskId]: { ...currentDraft, ...update } };
+    });
   }
 
   async function signOut() {
@@ -249,22 +304,53 @@ export default function KitchenTeamPage() {
                         <form className="kitchen-supply-form" onSubmit={(event) => void submitSupply(task, event)}>
                           <ul>{task.supplies.map((supply) => {
                             const received = Boolean(supplyDrafts[task.id]?.received[supply.id]);
+                            const actualQuantity = supplyDrafts[task.id]?.actualQuantities[supply.id] || "";
                             return <li key={supply.id}>
                               <label className="kitchen-supply-check">
                                 <input
                                   type="checkbox"
                                   checked={received}
                                   disabled={task.costingStatus === "confirmed" || task.status === "ready" || task.status === "cancelled"}
-                                  onChange={(event) => setSupplyDrafts((current) => ({
-                                    ...current,
-                                    [task.id]: {
-                                      received: { ...current[task.id]?.received, [supply.id]: event.target.checked },
-                                      actualTotalPrice: current[task.id]?.actualTotalPrice || "",
-                                    },
-                                  }))}
+                                  onChange={(event) => updateSupplyDraft(task.id, {
+                                    received: { ...supplyDrafts[task.id]?.received, [supply.id]: event.target.checked },
+                                    ...(!event.target.checked ? {
+                                      actualQuantities: { ...supplyDrafts[task.id]?.actualQuantities, [supply.id]: "" },
+                                      actualPrices: { ...supplyDrafts[task.id]?.actualPrices, [supply.id]: "" },
+                                    } : {}),
+                                  })}
                                 />
-                                <span><b>{supply.name}</b> · {supply.quantity} {supply.unit} <small>{received ? "Received" : "Missing"}</small></span>
+                                <span><b>{supply.name}</b>{supply.quantity === null ? "" : ` · ${supply.quantity} ${supply.unit}`} <small className={received ? "is-received" : "is-missing"}>{received ? "✔️ Received" : "❌ Missing"}</small></span>
                               </label>
+                              {received && <div className="kitchen-supply-actual-fields">
+                                <label>Actual quantity used <small>Optional</small>
+                                  <input
+                                    type="number"
+                                    min="0.001"
+                                    max="1000000"
+                                    step="any"
+                                    placeholder={supply.unit ? `Quantity (${supply.unit})` : "Quantity"}
+                                    value={actualQuantity}
+                                    disabled={task.costingStatus === "confirmed" || task.status === "ready" || task.status === "cancelled"}
+                                    onChange={(event) => updateSupplyDraft(task.id, {
+                                      actualQuantities: { ...supplyDrafts[task.id]?.actualQuantities, [supply.id]: event.target.value },
+                                    })}
+                                  />
+                                </label>
+                                {actualQuantity.trim() && <label>Ingredient price <small>Optional</small>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max="100000000"
+                                    step="any"
+                                    placeholder="Price for this ingredient"
+                                    value={supplyDrafts[task.id]?.actualPrices[supply.id] || ""}
+                                    disabled={task.costingStatus === "confirmed" || task.status === "ready" || task.status === "cancelled"}
+                                    onChange={(event) => updateSupplyDraft(task.id, {
+                                      actualPrices: { ...supplyDrafts[task.id]?.actualPrices, [supply.id]: event.target.value },
+                                    })}
+                                  />
+                                </label>}
+                              </div>}
                             </li>;
                           })}</ul>
                           <label className="kitchen-total-price">Actual total supplier price
@@ -276,13 +362,17 @@ export default function KitchenTeamPage() {
                               step="any"
                               value={supplyDrafts[task.id]?.actualTotalPrice || ""}
                               disabled={task.costingStatus === "confirmed" || task.status === "ready" || task.status === "cancelled"}
-                              onChange={(event) => setSupplyDrafts((current) => ({
-                                ...current,
-                                [task.id]: {
-                                  received: current[task.id]?.received || {},
-                                  actualTotalPrice: event.target.value,
-                                },
-                              }))}
+                              onChange={(event) => updateSupplyDraft(task.id, { actualTotalPrice: event.target.value })}
+                            />
+                          </label>
+                          <label className="kitchen-task-note-input">Kitchen note <small>Optional</small>
+                            <textarea
+                              rows={2}
+                              maxLength={1000}
+                              value={supplyDrafts[task.id]?.kitchenNotes || ""}
+                              disabled={task.costingStatus === "confirmed" || task.status === "ready" || task.status === "cancelled"}
+                              onChange={(event) => updateSupplyDraft(task.id, { kitchenNotes: event.target.value })}
+                              placeholder="Add a note about supplies, substitutions, or preparation..."
                             />
                           </label>
                           <button className="admin-primary-button" type="submit" disabled={busyTaskId === task.id || task.costingStatus === "confirmed" || task.status === "ready" || task.status === "cancelled"}>
@@ -295,7 +385,8 @@ export default function KitchenTeamPage() {
                           <ul>{task.ingredients.map((ingredient) => <li key={ingredient}>{ingredient}</li>)}</ul>
                           {task.mealIndex !== null && task.mealIndex !== undefined && task.costingStatus !== "confirmed" && task.status !== "ready" && task.status !== "cancelled" && (
                             <form className="kitchen-supply-form" onSubmit={(event) => void submitSupply(task, event)}>
-                              <label className="kitchen-total-price">Actual total supplier price<input required type="number" min="0" max="100000000" step="any" value={supplyDrafts[task.id]?.actualTotalPrice || ""} onChange={(event) => setSupplyDrafts((current) => ({ ...current, [task.id]: { received: {}, actualTotalPrice: event.target.value } }))} /></label>
+                              <label className="kitchen-total-price">Actual total supplier price<input required type="number" min="0" max="100000000" step="any" value={supplyDrafts[task.id]?.actualTotalPrice || ""} onChange={(event) => updateSupplyDraft(task.id, { actualTotalPrice: event.target.value })} /></label>
+                              <label className="kitchen-task-note-input">Kitchen note <small>Optional</small><textarea rows={2} maxLength={1000} value={supplyDrafts[task.id]?.kitchenNotes || ""} onChange={(event) => updateSupplyDraft(task.id, { kitchenNotes: event.target.value })} placeholder="Add a note for the administrator..." /></label>
                               <button className="admin-primary-button" type="submit" disabled={busyTaskId === task.id}>{busyTaskId === task.id ? "Submitting..." : "Submit actual total"}</button>
                             </form>
                           )}
@@ -305,9 +396,11 @@ export default function KitchenTeamPage() {
                     {task.description && <p className="kitchen-task-description">{task.description}</p>}
                     <details className="kitchen-recipe-details"><summary>Preparation instructions</summary><p>{task.instructions}</p></details>
                     {task.notes && <div className="kitchen-task-notes"><b>Admin notes</b><p>{task.notes}</p></div>}
+                    {task.kitchenNotes && <div className="kitchen-task-notes kitchen-team-note"><b>Kitchen team note</b><p>{task.kitchenNotes}</p></div>}
                     <div className="kitchen-task-actions">
                       {action && <button className="admin-primary-button" disabled={busyTaskId === task.id || (action.status === "ready" && task.mealIndex !== null && task.mealIndex !== undefined && !["submitted", "confirmed"].includes(task.costingStatus))} onClick={() => void updateStatus(task, action.status)}>{busyTaskId === task.id ? "Updating..." : action.label}</button>}
                       {["sent", "accepted", "preparing"].includes(task.status) && <button className="admin-secondary-button" disabled={busyTaskId === task.id} onClick={() => void updateStatus(task, "cancelled")}>Decline</button>}
+                      {task.status !== "ready" && task.status !== "cancelled" && task.costingStatus !== "confirmed" && <button className="admin-secondary-button danger" disabled={busyTaskId === task.id} onClick={() => void deleteTask(task)}><Trash2 size={14} />Delete task</button>}
                     </div>
                   </article>
                 );

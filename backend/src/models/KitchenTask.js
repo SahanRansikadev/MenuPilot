@@ -4,9 +4,11 @@ const supplyItemSchema = new mongoose.Schema(
   {
     ingredientId: { type: mongoose.Schema.Types.ObjectId, ref: "Ingredient", default: null },
     name: { type: String, required: true, trim: true, maxlength: 100 },
-    quantity: { type: Number, required: true, min: 0.001, max: 1000000 },
-    unit: { type: String, required: true, trim: true, maxlength: 20 },
+    quantity: { type: Number, default: null, min: 0.001, max: 1000000 },
+    unit: { type: String, trim: true, maxlength: 20, default: "" },
     received: { type: Boolean, default: false },
+    actualQuantity: { type: Number, default: null, min: 0.001, max: 1000000 },
+    actualPrice: { type: Number, default: null, min: 0, max: 100000000 },
   },
   { _id: true },
 );
@@ -32,6 +34,7 @@ const kitchenTaskSchema = new mongoose.Schema(
     allergyCount: { type: Number, min: 0, default: 0 },
     instructions: { type: String, trim: true, maxlength: 5000, default: "" },
     notes: { type: String, trim: true, maxlength: 1000, default: "" },
+    kitchenNotes: { type: String, trim: true, maxlength: 1000, default: "" },
     costingStatus: {
       type: String,
       enum: ["not_submitted", "submitted", "confirmed", "cancelled"],

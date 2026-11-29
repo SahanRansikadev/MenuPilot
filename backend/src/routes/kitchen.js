@@ -37,6 +37,8 @@ function serializeTask(task) {
       quantity: supply.quantity,
       unit: supply.unit,
       received: Boolean(supply.received),
+      actualQuantity: supply.actualQuantity ?? null,
+      actualPrice: supply.actualPrice ?? null,
     })),
     foods: task.foods || [],
     drinks: task.drinks || [],
@@ -50,6 +52,7 @@ function serializeTask(task) {
     mealIndex: task.mealIndex,
     instructions: task.instructions,
     notes: task.notes || "",
+    kitchenNotes: task.kitchenNotes || "",
     status: task.status,
     createdAt: task.createdAt,
   };
@@ -100,23 +103,33 @@ router.patch("/tasks/:id/status", async (req, res) => {
 });
 
 router.patch("/tasks/:id/supply", async (req, res) => {
-  const { supplies, actualTotalPrice } = req.body || {};
+  const { supplies, actualTotalPrice, kitchenNotes } = req.body || {};
   if (
     !mongoose.isValidObjectId(req.params.id) ||
     !Array.isArray(supplies) ||
     !Number.isFinite(actualTotalPrice) ||
     actualTotalPrice < 0 ||
-    actualTotalPrice > 100000000
+    actualTotalPrice > 100000000 ||
+    (kitchenNotes !== undefined && (typeof kitchenNotes !== "string" || kitchenNotes.length > 1000))
   ) {
     return res.status(400).json({ error: "Provide a valid supply checklist and actual total." });
   }
   const receivedById = new Map();
   for (const item of supplies) {
-    if (!item || typeof item.id !== "string" || !mongoose.isValidObjectId(item.id) || typeof item.received !== "boolean") {
+    if (
+      !item ||
+      typeof item.id !== "string" ||
+      !mongoose.isValidObjectId(item.id) ||
+      typeof item.received !== "boolean" ||
+      (item.actualQuantity !== null && item.actualQuantity !== undefined &&
+        (!Number.isFinite(item.actualQuantity) || item.actualQuantity <= 0 || item.actualQuantity > 1000000)) ||
+      (item.actualPrice !== null && item.actualPrice !== undefined &&
+        (!Number.isFinite(item.actualPrice) || item.actualPrice < 0 || item.actualPrice > 100000000))
+    ) {
       return res.status(400).json({ error: "Mark each requested ingredient as received or missing." });
     }
     if (receivedById.has(item.id)) return res.status(400).json({ error: "The supply checklist contains duplicate items." });
-    receivedById.set(item.id, item.received);
+    receivedById.set(item.id, item);
   }
 
   try {
@@ -132,9 +145,13 @@ router.patch("/tasks/:id/supply", async (req, res) => {
       return res.status(400).json({ error: "The checklist must include every requested ingredient exactly once." });
     }
     task.supplies.forEach((item) => {
-      item.received = receivedById.get(item._id.toString());
+      const submittedItem = receivedById.get(item._id.toString());
+      item.received = submittedItem.received;
+      item.actualQuantity = submittedItem.received ? submittedItem.actualQuantity ?? null : null;
+      item.actualPrice = submittedItem.received ? submittedItem.actualPrice ?? null : null;
     });
     task.actualTotalPrice = actualTotalPrice;
+    if (kitchenNotes !== undefined) task.kitchenNotes = kitchenNotes.trim();
     task.costingStatus = "submitted";
     await task.save();
     return res.json({
@@ -142,11 +159,30 @@ router.patch("/tasks/:id/supply", async (req, res) => {
         id: task._id.toString(),
         costingStatus: task.costingStatus,
         actualTotalPrice: task.actualTotalPrice,
+        kitchenNotes: task.kitchenNotes || "",
       },
     });
   } catch (error) {
     console.error("Kitchen supply update failed:", error);
     return res.status(500).json({ error: "Unable to submit this supply checklist right now." });
+  }
+});
+
+router.delete("/tasks/:id", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ error: "Choose a valid kitchen task." });
+  }
+  try {
+    const task = await KitchenTask.findOne({ _id: req.params.id, assignedTo: req.userId });
+    if (!task) return res.status(404).json({ error: "Kitchen task not found." });
+    if (task.status === "ready" || task.status === "cancelled" || task.costingStatus === "confirmed") {
+      return res.status(409).json({ error: "Completed, cancelled, or confirmed kitchen tasks cannot be deleted." });
+    }
+    await task.deleteOne();
+    return res.json({ message: "Kitchen task deleted." });
+  } catch (error) {
+    console.error("Kitchen task deletion failed:", error);
+    return res.status(500).json({ error: "Unable to delete this kitchen task right now." });
   }
 });
 
