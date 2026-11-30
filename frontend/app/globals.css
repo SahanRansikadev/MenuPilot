@@ -281,6 +281,17 @@ html::-webkit-scrollbar-thumb{background:var(--blue);border:2px solid #edf1f7;bo
 .menu-recipe-category.dessert h5{color:#89799e}
 .menu-meal-note,.menu-no-recipes{margin:8px 0 0 40px;color:#81907e;font-size:8px;line-height:1.5}
 .admin-menu-category-label{display:block;margin:10px 0 0;color:#8291a3;font-size:8px;text-transform:uppercase;letter-spacing:.7px}
+.admin-menu-live-preview{display:grid;gap:8px;padding:12px;border:1px solid #e8edf3;border-radius:6px;background:#fbfcfe}
+.admin-menu-preview-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.admin-menu-preview-heading span{color:#a88b58;font-size:7px;font-weight:700;letter-spacing:1px}
+.admin-menu-preview-heading b{color:#8996a7;font-size:8px;font-weight:500}
+.menu-book.admin-menu-preview{margin:0;padding:0 12px 6px}
+.admin-menu-preview .menu-book-title{padding:16px 6px 11px}
+.admin-menu-preview .menu-book-title h3{font-size:17px}
+.admin-menu-preview .menu-meal{padding:13px 0}
+.admin-menu-preview .menu-recipe-category{margin-left:37px}
+.admin-menu-preview .menu-meal-note,.admin-menu-preview .menu-no-recipes{margin-left:37px}
+.admin-menu-card .menu-book.admin-menu-preview{margin-top:12px}
 .admin-feedback-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px}
 .admin-feedback-card{padding:18px}
 .admin-feedback-heading{display:flex;align-items:center;gap:10px}

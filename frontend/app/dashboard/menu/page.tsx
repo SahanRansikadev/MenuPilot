@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { API_BASE_URL } from "../../../lib/api";
+import MenuPreview from "../../components/menu-preview";
 
 const navigation = [
   { label: "Overview", href: "/dashboard", Icon: LayoutDashboard },
@@ -318,21 +319,7 @@ export default function MenuPage() {
                     {isExpanded ? "Close menu" : "View menu"} <ArrowUpRight size={14} />
                   </button>
                   {isExpanded && (
-                    <div className="menu-book">
-                      <div className="menu-book-title"><span>MENUPILOT · {property.name.toUpperCase()}</span><h3>Today's Menu</h3><p>Carefully prepared for your stay</p></div>
-                      <div className="menu-meal-list">
-                        {property.meals.map(({ name, foods, drinks, desserts, note, Icon }) => (
-                          <section className="menu-meal" key={name}>
-                            <div className="menu-meal-heading"><span className="menu-meal-icon"><Icon size={15} /></span><div><h4>{name}</h4><small>MENU SELECTION</small></div></div>
-                            {!!foods.length && <div className="menu-recipe-category"><h5>Foods</h5><ul>{foods.map((recipe, index) => <li key={`${recipe}-${index}`}>{recipe}</li>)}</ul></div>}
-                            {!!drinks?.length && <div className="menu-recipe-category drink"><h5>Drinks</h5><ul>{drinks.map((drink, index) => <li key={`${drink}-${index}`}>{drink}</li>)}</ul></div>}
-                            {!!desserts.length && <div className="menu-recipe-category dessert"><h5>Desserts</h5><ul>{desserts.map((recipe, index) => <li key={`${recipe}-${index}`}>{recipe}</li>)}</ul></div>}
-                            {!foods.length && !drinks?.length && !desserts.length && <p className="menu-no-recipes">Menu selections will be added soon.</p>}
-                            {note && <p className="menu-meal-note">{note}</p>}
-                          </section>
-                        ))}
-                      </div>
-                    </div>
+                    <MenuPreview brand={`MENUPILOT · ${property.name.toUpperCase()}`} meals={property.meals} />
                   )}
                 </article>
               );
