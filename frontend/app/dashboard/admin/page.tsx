@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { API_BASE_URL } from "../../../lib/api";
 import BookingCalendar from "../../components/booking-calendar";
+import MenuPreview from "../../components/menu-preview";
 import KitchenCostingManagement from "./costing-management";
 
 type AdminRole = "admin" | "kitchenTeam" | "guest";
@@ -989,6 +990,14 @@ export default function AdminDashboardPage() {
                       </div>
                     ))}
                     <label>Menu description <small>Optional</small><textarea rows={2} maxLength={500} value={menuForm.description} onChange={(event) => setMenuForm((form) => ({ ...form, description: event.target.value }))} placeholder="Short description of this dish..." /></label>
+                    <div className="admin-menu-live-preview">
+                      <div className="admin-menu-preview-heading"><span>GUEST VIEW</span><b>Preview updates as you edit</b></div>
+                      <MenuPreview
+                        brand={`MENUPILOT${menuForm.hotelName ? ` · ${menuForm.hotelName.toUpperCase()}` : ""}`}
+                        meals={[{ name: menuForm.mealType, foods: menuForm.foods, drinks: menuForm.drinks, desserts: menuForm.desserts, note: menuForm.description }]}
+                        className="admin-menu-preview"
+                      />
+                    </div>
                     <div className="admin-form-actions">{editingMenuId && <button type="button" className="admin-secondary-button" onClick={resetMenuForm}>Cancel</button>}<button className="admin-primary-button" disabled={busy}><Save size={15} />{busy ? "Saving..." : editingMenuId ? "Update menu" : "Save menu"}</button></div>
                   </form>
                   <section className="admin-menu-list">
@@ -996,10 +1005,11 @@ export default function AdminDashboardPage() {
                     {menus.map((menu) => (
                       <article className="admin-menu-card" key={menu.id}>
                         <div className="admin-menu-card-heading"><div><span className="admin-menu-meal">{menu.hotelName}</span><h3>{menu.mealType}</h3></div><div className="admin-row-actions"><button className="admin-icon-button" type="button" aria-label={`Edit ${menu.mealType} at ${menu.hotelName}`} onClick={() => editMenu(menu)}><Pencil size={15} /></button><button className="admin-icon-button danger" type="button" aria-label={`Delete ${menu.mealType} at ${menu.hotelName}`} disabled={busy} onClick={() => void deleteMenu(menu)}><Trash2 size={15} /></button></div></div>
-                        {!!menu.foods.length && <><b className="admin-menu-category-label">Foods</b><ul className="admin-menu-recipe-list">{menu.foods.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul></>}
-                        {!!menu.drinks.length && <><b className="admin-menu-category-label">Drinks</b><ul className="admin-menu-recipe-list">{menu.drinks.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul></>}
-                        {!!menu.desserts.length && <><b className="admin-menu-category-label">Desserts</b><ul className="admin-menu-recipe-list">{menu.desserts.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul></>}
-                        {menu.description && <p>{menu.description}</p>}
+                        <MenuPreview
+                          brand={`MENUPILOT · ${menu.hotelName.toUpperCase()}`}
+                          meals={[{ name: menu.mealType, foods: menu.foods, drinks: menu.drinks, desserts: menu.desserts, note: menu.description }]}
+                          className="admin-menu-preview"
+                        />
                       </article>
                     ))}
                     {!menus.length && <div className="admin-empty-state">No menus yet. Create a hotel meal type to get started.</div>}
